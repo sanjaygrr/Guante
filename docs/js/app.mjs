@@ -133,7 +133,7 @@ async function start(auto=false){
     }else{
       if(!state.transport)throw new Error('needVideo');
       if(!state.saved&&!state.grid)throw new Error('needGrid');
-      if(!(state.transport.duration>0))throw new Error('liveUnsupported');
+      if(!await knownDuration(state.transport))throw new Error('liveUnsupported');
       if(state.transport.duration>720)throw new Error('SONG_LENGTH');
       // A newly tapped grid continues from here; saved/recorded replays start at 0.
       if(state.phase==='results'||state.replay){state.transport.seek(0);state.replay=false;}
@@ -292,10 +292,17 @@ function recordRelease(lane){
   n.duration=length>.22?length:0;recordHeld.delete(lane);state.view.record({lane,time:n.time,kind:'perfect'});
 }
 function closeRecordedHolds(){for(const lane of recordHeld.keys())recordRelease(lane);}
+// YouTube reports a duration of 0 until the video has started once.
+async function knownDuration(transport){
+  if(transport.duration>0)return true;
+  await transport.play();
+  for(let i=0;i<80&&!(transport.duration>0);i++)await new Promise(resolve=>setTimeout(resolve,100));
+  return transport.duration>0&&state.transport===transport;
+}
 async function toggleRecording(){
   if(['recording','record-paused'].includes(state.phase)){finishRecording();return;}
   if(state.transport?.kind!=='youtube')return;
-  if(!(state.transport.duration>0)){status('liveUnsupported');return;}
+  if(!await knownDuration(state.transport)){status('liveUnsupported');return;}
   state.transport.seek(0);state.recorded=[];recordHeld.clear();state.auto=false;state.scorer=null;state.phase='recording';state.view.reset(state.transport.duration);releaseAll(false);activeUI();
   await state.transport.play();status('recordReady');
 }
