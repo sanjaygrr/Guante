@@ -1,6 +1,6 @@
 # Guante
 
-**A rhythm game you play with your bare hand.** Touch your thumb to a finger and that finger plays a note. A webcam is enough; a keyboard or a touch screen works too.
+**A rhythm game you play with your bare hands.** Touch your thumb to a finger and that finger plays a note. Use one finger, one hand or both: the game adapts to the movement you have. A webcam is enough; a keyboard or a touch screen works too.
 
 **[Play it in the browser](https://sanjaygrr.github.io/Guante/)** · nothing to install, no account
 
@@ -8,13 +8,17 @@
 
 ## Play
 
+The default is one hand, four lanes:
+
 | | Lane 1 | Lane 2 | Lane 3 | Lane 4 |
 |---|---|---|---|---|
 | **Hand** (thumb to…) | index | middle | ring | pinky |
 | **Keyboard** | D | F | J | K |
 | **Touch** | pad 1 | pad 2 | pad 3 | pad 4 |
 
-Hit each note as it reaches the line and hold the long ones. Ten hits in a row raise the multiplier, up to ×4. `Esc` pauses. At the end you get accuracy and average timing for each finger.
+Under **Your hands** you turn fingers on or off, from one finger up to both hands (eight lanes). The lanes, keys and pads follow that choice. One lane uses F, because Space is tap tempo. **Any finger** plays the closest note, whatever its lane. **Long notes** can be turned off. **Pinch reach** sets how close a pinch has to be. **Calm** is the slowest level: one note every four beats, no holds.
+
+Hit each note as it reaches the line and hold the long ones. Ten hits in a row raise the multiplier, up to ×4. `Esc` pauses. At the end you get accuracy and average timing for each lane you turned on.
 
 **Pick the music**
 
@@ -24,9 +28,9 @@ Hit each note as it reaches the line and hold the long ones. Ten hits in a row r
 
 ## How it works
 
-- **Hand.** [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) finds 21 points on the hand. The gap between thumb and fingertip is divided by the size of the palm, so distance to the camera does not matter. Separate thresholds for closing and opening stop one pinch from counting twice. Video never leaves the device.
+- **Hand.** [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) finds 21 points on each hand in frame. The gap between thumb and fingertip is divided by the size of the palm, so distance to the camera does not matter. Separate thresholds for closing and opening stop one pinch from counting twice. Calibration measures how far each finger opens and closes and sets its threshold inside that range, so a finger does not have to reach the thumb. Fingers you turned off never trigger. With both hands on, each hand keeps its own pinch. Video never leaves the device.
 - **Tempo.** YouTube does not expose its audio, so the tempo comes from your taps: a least-squares line through all of them, rounded to a whole BPM only when the taps cannot rule it out.
-- **Audio files.** Note onsets are peaks in spectral flux; the strongest of four frequency bands picks the lane.
+- **Audio files.** Note onsets are peaks in spectral flux; with four lanes, the strongest of four frequency bands picks the lane, and with any other number the notes take turns.
 - **The ridges** are the spectrum of whatever is playing, one row per instant. With YouTube they react to your hits instead.
 - **Timing.** Notes follow the clock of the song, not the clock of the screen, so a dropped frame does not shift them.
 
@@ -40,6 +44,7 @@ node --test tests/*.test.mjs
 ## Limits
 
 - The camera adds delay. Run **Calibrate** before playing with your hand.
+- You can record your own pattern with up to four lanes.
 - YouTube patterns follow a steady beat. A song that changes tempo will drift: use **Record** for those.
 - Ads cannot always be detected; there is a button to hold the notes while one plays.
 - It is a game. Its timing numbers are not a medical measurement.
