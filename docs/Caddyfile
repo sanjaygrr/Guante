@@ -1,0 +1,35 @@
+# Railway's default static server, plus two things: 'wasm-unsafe-eval', without which
+# the browser refuses to run the hand detector, and no-cache, so that after an update
+# a phone never mixes old and new modules (unchanged files still answer 304).
+{
+	admin off
+	persist_config off
+	auto_https off
+	log {
+		format json
+	}
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+:{$PORT:80} {
+	log {
+		format json
+	}
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https:; font-src 'self' data: https:; connect-src 'self' https:; media-src 'self' https:; object-src 'none'; frame-src 'self' https:"
+		Cache-Control "no-cache"
+		-Server
+	}
+	@manifest path *.webmanifest
+	header @manifest Content-Type application/manifest+json
+
+	root * .
+	encode gzip zstd
+	file_server {
+		hide .git .env* Caddyfile
+	}
+}
