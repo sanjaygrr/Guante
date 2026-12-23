@@ -65,7 +65,7 @@ export class Guide {
 
   // ---- Who is playing ----
   who() {
-    this.id = null; this.leaveCamera();
+    this.id = null; this.trustSide = false; this.leaveCamera();
     const list = this.data.people;
     if (!list.length) { this.newPerson(true); return; }
     this.page(null, [
@@ -129,7 +129,7 @@ export class Guide {
   stepHand() {
     const ex = this.exercise, setHand = hand => {
       const f = [0, 1, 2, 3].map(i => ex.channels[4 + i] || ex.channels[3 - i]);
-      ex.channels = [...(hand === 'right' ? [0, 0, 0, 0] : [f[3], f[2], f[1], f[0]]), ...(hand === 'left' ? [0, 0, 0, 0] : f)].map(Boolean); this.go('steps', 0);
+      this.trustSide = false; ex.channels = [...(hand === 'right' ? [0, 0, 0, 0] : [f[3], f[2], f[1], f[0]]), ...(hand === 'left' ? [0, 0, 0, 0] : f)].map(Boolean); this.go('steps', 0);
     };
     const ways = [['hand', g('camera')], ['touch', g('touch')]]; if (matchMedia('(pointer:fine)').matches) ways.push(['keyboard', g('keyboard')]);
     return [el('h1', {}, g('whichHand')), this.pick([['left', g('left')], ['right', g('right')], ['both', g('both')]], handsOf(ex.channels), setHand),
@@ -244,6 +244,13 @@ export class Guide {
       return;
     }
     if (!check || this.screen !== 'camera') return;
+    // With one hand chosen, the other one would put every finger in the opposite lane.
+    if (check.step === 'show' && check.plan.length === 1 && !this.trustSide && hands.length && hands[0].real !== check.hand.side) {
+      if (stamp - (this.otherSince ??= stamp) > 700) this.askSide(hands[0].real);
+      return;
+    }
+    this.otherSince = null;
+    const turned = hands.some(hand => !hand.palm) && g('turnHand');
     const count = check.count, step = check.step, index = check.index;
     check.feed(ratios[check.hand.side], stamp / 1000);
     if (check.step === 'done') { this.check = null; this.checked(check, pipeline); return; }
@@ -251,14 +258,21 @@ export class Guide {
     if (step === 'touch' && (check.count > count || check.index !== index || check.step !== step)) this.cheer = stamp;
     if (check.step === 'show') {
       if (hands.length) this.waitingSince = stamp; else if (stamp - this.waitingSince > 9000) this.api.state.hand?.useCPU();
-      this.say(two ? g(`showSide.${side}`) : g('show'), stamp - this.waitingSince > 7000 ? g('noHandHelp') : g('showInfo'), check.progress);
-    } else if (check.step === 'open') this.say(g('open'), g('openInfo'), check.progress);
+      this.say(two ? g(`showSide.${side}`) : g('show'), stamp - this.waitingSince > 7000 ? g('noHandHelp') : turned || g('showInfo'), check.progress);
+    } else if (check.step === 'open') this.say(g('open'), turned || g('openInfo'), check.progress);
     else {
       const now = ['index', 'middle', 'ring', 'pinky'][check.finger], asked = `${side}${now}${check.stuck}`;
-      this.say(stamp - (this.cheer || 0) < 700 ? g('nice') : g('pinch', { finger: g(now) }), check.stuck ? g('stuck') : g('pinchInfo', { n: check.count }), Math.max(.04, check.progress), FINGER_COLOR[now]);
+      this.say(stamp - (this.cheer || 0) < 700 ? g('nice') : g('pinch', { finger: g(now) }), check.stuck ? g('stuck') : `${two ? `${g(`${side}Hand`)}. ` : ''}${g('pinchInfo', { n: check.count })}`, Math.max(.04, check.progress), FINGER_COLOR[now]);
       if (asked !== this.asked) { this.asked = asked; this.extra.replaceChildren(); if (check.stuck) this.offerHelp(check); }
     }
     if (check.step !== 'touch' && this.asked) { this.asked = ''; this.extra.replaceChildren(); }
+  }
+  askSide(real) {
+    this.check = null; this.otherSince = null;
+    this.say(g(`seen.${real}`), g('seenInfo'));
+    this.extra.replaceChildren(
+      this.button(g(`seenYes.${real}`), () => { this.exercise.channels = this.exercise.channels.slice().reverse(); this.checkHands(); }, 'primary'),
+      this.button(g(`seenNo.${real}`), () => { this.trustSide = true; this.checkHands(); }));
   }
   offerHelp(check) {
     const remove = () => {

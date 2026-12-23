@@ -22,7 +22,8 @@ function validSession(raw) {
   };
 }
 const validFit = fit => fit && fit.on > 0 && fit.off > fit.on && fit.off < 5 ? { on: fit.on, off: fit.off } : null;
-const validFits = raw => Object.fromEntries(['left', 'right'].map(side => [side, [0, 1, 2, 3].map(f => validFit(raw?.[side]?.[f]))]));
+// Version 1 was measured with left and right crossed: measure those again.
+const validFits = raw => ({ v: 2, ...Object.fromEntries(['left', 'right'].map(side => [side, [0, 1, 2, 3].map(f => raw?.v === 2 ? validFit(raw[side]?.[f]) : null)])) });
 
 export function validate(raw) {
   const people = raw?.v === 1 && Array.isArray(raw.people) ? raw.people : [];
@@ -50,7 +51,7 @@ export function add(data, name) {
 }
 export const remove = (data, id) => ({ v: 1, people: data.people.filter(p => p.id !== id) });
 export const setLast = (data, id, exercise) => change(data, id, p => ({ last: validExercise(exercise) || p.last }));
-export const setFits = (data, id, fits) => change(data, id, () => ({ fits: validFits(fits) }));
+export const setFits = (data, id, fits) => change(data, id, () => ({ fits: validFits({ ...fits, v: 2 }) }));
 export const addSession = (data, id, session) => change(data, id, p => { const valid = validSession(session); return { sessions: valid ? [...p.sessions, valid].slice(-MAX_SESSIONS) : p.sessions }; });
 
 export function stats(person) {

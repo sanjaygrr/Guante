@@ -4,7 +4,7 @@ import { generateChart, chartFromOnsets, DIFFICULTIES } from '../docs/js/core/ch
 import { fitThreshold, measureReach, Pinch } from '../docs/js/core/pinch.mjs';
 import { Score } from '../docs/js/core/scoring.mjs';
 import {
-  LANE_KEYS, PRESETS, activeChannels, assignHands, fingerMask, laneForFinger, requiredHands, validateSetup,
+  LANE_KEYS, PRESETS, activeChannels, assignHands, fingerMask, laneForFinger, palmVisible, requiredHands, validateSetup,
 } from '../docs/js/core/setup.mjs';
 
 function legacyChart({ bpm = 120, phase = 0, duration = 72, start = 4, difficulty = 'pulse', seed = 17 }) {
@@ -124,11 +124,15 @@ test('pinch: an idle hand is not fitted', () => {
 });
 
 test('hands: mirrored labels, and the same label twice splits on wrist x', () => {
-  assert.deepEqual(assignHands([{ label: 'Right', x: .2 }]), ['left']);
-  assert.deepEqual(assignHands([{ label: 'Left', x: .2 }]), ['right']);
-  assert.deepEqual(assignHands([{ label: 'Right', x: .1 }, { label: 'Left', x: .9 }]), ['left', 'right']);
+  assert.deepEqual(assignHands([{ label: 'Right', x: .2 }]), ['right']);
+  assert.deepEqual(assignHands([{ label: 'Left', x: .2 }]), ['left']);
+  assert.deepEqual(assignHands([{ label: 'Right', x: .1 }, { label: 'Left', x: .9 }]), ['right', 'left']);
   assert.deepEqual(assignHands([{ label: 'Left', x: .2 }, { label: 'Left', x: .8 }]), ['right', 'left']);
   assert.deepEqual(assignHands([{ label: 'Right', x: .7 }, { label: 'Right', x: .3 }]), ['left', 'right']);
+  // Wrist, index and pinky knuckles measured on a photo of a right palm, then flipped.
+  const palm = flip => { const p = Array(21).fill({ x: 0, y: 0 }), at = (x, y) => ({ x: flip ? 1 - x : x, y }); p[0] = at(.52, .80); p[5] = at(.56, .46); p[17] = at(.33, .55); return p; };
+  assert.equal(palmVisible(palm(false), 'right'), true); assert.equal(palmVisible(palm(true), 'left'), true);
+  assert.equal(palmVisible(palm(true), 'right'), false);
   const right = [false, false, false, false, true, true, false, false];
   assert.deepEqual(fingerMask(right, 'right'), [true, true, false, false]);
   assert.equal(laneForFinger(right, 'right', 1), 1);
