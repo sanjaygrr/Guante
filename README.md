@@ -8,7 +8,13 @@
 
 ## Play
 
-The default is one hand, four lanes:
+The game opens in Spanish, with an English switch, and asks one thing at a time: who plays, which hand and fingers, how fast, what music. Then it turns the camera on, shows you your hand and measures how far each finger comes toward the thumb. The next time, **JUGAR** starts the same exercise.
+
+Each person has a history: notes hit per finger, stars, level, and a spreadsheet to download. It is saved in that browser only. Nothing is uploaded, so it does not follow you to another device.
+
+## Advanced settings
+
+Everything else lives in **Ajustes avanzados** (Advanced settings). The default there is one hand, four lanes:
 
 | | Lane 1 | Lane 2 | Lane 3 | Lane 4 |
 |---|---|---|---|---|
@@ -22,7 +28,7 @@ Hit each note as it reaches the line and hold the long ones. Ten hits in a row r
 
 **Pick the music**
 
-- **Nerve / 01**, an original track the browser synthesizes on the spot.
+- **Nerve / 01**, an original track written in code.
 - **YouTube.** Paste a link and press **Start session**. The browser asks to share this tab with its audio. The game listens, finds the beat and starts dropping notes after about 12 seconds. When the song ends it keeps the hits it heard, and from then on the notes follow those hits. Where sharing is not available, **Tap a grid** (8 taps to start, 16 or more to lock the tempo) and **Record** still work. A pattern can be shared as a link.
 - **Your own audio file.** It is analysed in the browser and never uploaded.
 

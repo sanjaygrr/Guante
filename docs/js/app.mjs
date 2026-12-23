@@ -4,15 +4,18 @@ import { estimateTempo, latencyOffset } from './core/tempo.mjs';
 import { estimateBeat } from './core/beat.mjs';
 import { SongMap, thinOnsets } from './core/capture.mjs';
 import { videoId, encodeChart, decodeChart, validateChart, packNotes, unpackNotes } from './core/codec.mjs';
-import { activeChannels, channelInfo, fingerMask, KEY_LABEL, LANE_KEYS, PRESETS, requiredHands, validateSetup } from './core/setup.mjs';
-import { audioContext, AudioTransport, localAudio, click } from './audio/engine.mjs';
+import { activeChannels, channelInfo, fingerMask, FINGER_COLOR, KEY_LABEL, LANE_KEYS, PRESETS, requiredHands, validateSetup } from './core/setup.mjs';
+import { audioContext, AudioTransport, localAudio, click, tone } from './audio/engine.mjs';
 import { SONG, synthesize } from './audio/synth.mjs';
 import { t, setLanguage, getLanguage } from './i18n.mjs';
 import { renderResults } from './view/results.mjs';
+import { Guide } from './ui/guide.mjs';
 
 const $=selector=>document.querySelector(selector);
 const $$=selector=>[...document.querySelectorAll(selector)];
-const state={phase:'idle',source:'builtin',input:'keyboard',difficulty:'pulse',transport:null,chart:[],scorer:null,auto:false,busy:false,offset:0,offsets:{keyboard:0,touch:0,hand:0},taps:[],grid:null,saved:null,recorded:[],chartMode:'listen',summary:null,hand:null,calibration:null,local:null,view:null,setup:null,listen:null};
+const state={phase:'idle',source:'builtin',input:'keyboard',difficulty:'pulse',transport:null,chart:[],scorer:null,auto:false,busy:false,offset:0,offsets:{keyboard:0,touch:0,hand:0},taps:[],grid:null,saved:null,recorded:[],chartMode:'listen',summary:null,hand:null,calibration:null,local:null,view:null,setup:null,listen:null,sound:true};
+let guide=null;
+const guided=()=>Boolean(guide?.open);
 state.setup=validateSetup(read('guante:setup'));
 const pressed=new Map();
 let lastStatus=['ready',{},false],feedbackUntil=0,renderAt=0,lastTime=0,sharedChart=null;
@@ -114,7 +117,7 @@ function renderPads(){
       const hand=both?`${t(info.hand==='left'?'leftShort':'rightShort')} `:'';
       const key=KEY_LABEL[keys[lane]];
       const button=document.createElement('button');
-      button.type='button';button.className='pad';button.dataset.lane=String(lane);
+      button.type='button';button.className='pad';button.dataset.lane=String(lane);button.style.setProperty('--finger',FINGER_COLOR[info.finger]);
       button.setAttribute('aria-label',`${both?`${t(info.hand==='left'?'leftHand':'rightHand')}, `:''}${finger}, ${t('laneWord')} ${lane+1}, ${key}`);
       const number=document.createElement('span');number.className='pad-number';number.textContent=String(lane+1).padStart(2,'0');
       const glyph=document.createElement('strong');glyph.textContent=key;
@@ -180,7 +183,8 @@ async function loadScene(){
     state.view=new SignalScene($('#scene'),$('#raster'));state.view.reset();syncScene();
   }catch(error){status('WEBGL',{},true);throw error;}
 }
-const viewReady=loadScene();viewReady.catch(console.error);
+let viewReady=null;
+function ensureScene(){viewReady||=loadScene().catch(error=>{viewReady=null;throw error;});return viewReady;}
 
 function releaseAll(judge=true){
   for(const lane of pressed.keys()){
@@ -192,6 +196,7 @@ function releaseAll(judge=true){
 function padEl(lane){return document.querySelector(`#pads .pad[data-lane="${lane}"]`);}
 function feedback(event){
   if(!event)return;
+  if(guided()&&event.kind!=='miss'&&state.sound&&!state.listen)tone(event.lane);
   state.view?.pulse(event.lane,event.kind,event.time);
   if(!event.holding)state.view?.record(event);
   const pad=padEl(event.lane);
@@ -200,6 +205,7 @@ function feedback(event){
   }
   $('#judgment').textContent=t(event.holding?'hold':event.kind);$('#judgment').classList.add('on');feedbackUntil=performance.now()+300;
   updateScore();
+  if(guided())guide.onNote(event,state.scorer);
 }
 function updateScore(){const s=state.scorer;$('#score-value').textContent=String(s?.points||0).padStart(6,'0');$('#combo-value').textContent=s?.combo||0;$('#multiplier').textContent=`×${s?.multiplier||1}`;}
 function input(lane,down,stamp=performance.now(),source='manual'){
@@ -258,7 +264,7 @@ async function start(auto=false){
   state.busy=true;refreshControls();
   try{
     // Resume in the initiating gesture, before network or synthesis awaits.
-    await audioContext().resume();await viewReady;
+    await audioContext().resume();await ensureScene();
     if(state.source==='builtin'){
       status('loadingSong');const buffer=await synthesize();state.transport?.destroy();state.transport=new AudioTransport(buffer);
     }else if(state.source==='local'){
@@ -274,12 +280,12 @@ async function start(auto=false){
     const from=state.transport.time;
     state.chart=chartForSource(state.source==='youtube'&&state.saved?.mode==='grid'?0:from+2);
     if(!state.chart.length)throw new Error('noNotes');
-    state.scorer=new Score(state.chart,state.difficulty,from,laneTotal());state.view.reset(state.transport.duration);
+    state.scorer=new Score(state.chart,state.difficulty,from,laneTotal());kindWindows();state.view.reset(state.transport.duration);
     state.auto=auto;state.phase='playing';lastTime=from;state.summary=null;releaseAll(false);activeUI();updateScore();$('#pause-sheet').hidden=true;
     await state.transport.play();status(auto?'demoStatus':'ready');
     $('#duration').textContent=timeLabel(state.transport.duration);
-    if(innerWidth<801)$('#stage').scrollIntoView({behavior:'instant',block:'start'});
-    if(state.source==='youtube'&&innerWidth<801)$('#youtube-dock').scrollIntoView({behavior:'instant',block:'start'});
+    if(innerWidth<801&&!guided())$('#stage').scrollIntoView({behavior:'instant',block:'start'});
+    if(!guided()&&state.source==='youtube'&&innerWidth<801)$('#youtube-dock').scrollIntoView({behavior:'instant',block:'start'});
   }catch(error){report(error);state.phase='idle';idleUI();}
   finally{state.busy=false;refreshControls();}
 }
@@ -287,6 +293,7 @@ async function start(auto=false){
 function pause(reason='takeBreath'){
   if(!['playing','recording'].includes(state.phase))return;
   releaseAll();state.transport?.pause();state.phase=state.phase==='recording'?'record-paused':'paused';
+  if(guided())guide.onPause(reason,t(reason));
   $('#pause-reason').textContent=t(reason);$('#pause-sheet').hidden=false;$('#pause').textContent=t('resume');refreshControls();
 }
 async function resume(){
@@ -299,8 +306,10 @@ function finish(){
   if(state.listen){finishAutoListen();return;}
   if(state.phase==='recording'||state.phase==='record-paused'){finishRecording();return;}
   if(!state.scorer)return;
+  const seconds=state.transport?.time||0;
   releaseAll();state.transport?.pause();state.phase='results';state.summary=state.scorer.summary();
   renderResults(state.summary,state.auto,state.setup.channels);$('#results').hidden=false;$('#pause-sheet').hidden=true;$('#hud').hidden=true;$('#pause').disabled=true;$('#intro').hidden=true;document.body.classList.remove('playing');refreshControls();status('finished');
+  if(guided())guide.onFinish(state.summary,seconds,state.setup.channels);
 }
 
 function refineListen(){
@@ -332,7 +341,7 @@ async function startListening(){
     // First thing after the click: browsers refuse it later.
     stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,suppressLocalAudioPlayback:false},preferCurrentTab:true,selfBrowserSurface:'include',surfaceSwitching:'exclude',systemAudio:'exclude'});
     if(!stream.getAudioTracks().length)throw new Error('listenNoAudio');
-    const ctx=audioContext();await ctx.resume();await viewReady;
+    const ctx=audioContext();await ctx.resume();await ensureScene();
     const {TabCapture}=await import('./audio/capture.mjs');
     const listen={worker:new Worker(new URL('./audio/analysis-worker.mjs',import.meta.url),{type:'module'}),map:new SongMap(),onsets:[],latency:.06,beat:null,refined:0};
     listen.worker.onmessage=({data})=>{if(data.error)status('ANALYSIS_FAILED',{},true);if(data.done)listen.done?.();for(const o of data.onsets||[])listen.onsets.push({...o,segment:data.segment});};
@@ -356,10 +365,10 @@ async function startListening(){
       found=await listen.capture.measure(cues);listen.latency=found??.06;listen.tries=attempt+1;listen.measured=found!==null;
     }
     if(state.transport!==transport)throw new Error('needVideo');
-    state.listen=listen;state.replay=false;state.chart=[];state.scorer=new Score([],state.difficulty,0,laneTotal());state.auto=false;state.summary=null;state.phase='playing';lastTime=0;
+    state.listen=listen;state.replay=false;state.chart=[];state.scorer=new Score([],state.difficulty,0,laneTotal());kindWindows();state.auto=false;state.summary=null;state.phase='playing';lastTime=0;
     releaseAll(false);state.view.reset(transport.duration);activeUI();updateScore();$('#duration').textContent=timeLabel(transport.duration);
     await transport.play();status('listenWait');
-    if(innerWidth<801)$('#stage').scrollIntoView({behavior:'instant',block:'start'});
+    if(innerWidth<801&&!guided())$('#stage').scrollIntoView({behavior:'instant',block:'start'});
   }catch(error){
     stream?.getTracks().forEach(track=>track.stop());stopListening();
     if(error.name==='NotAllowedError')status('listenDenied',{},true);else report(error);
@@ -380,11 +389,11 @@ async function finishAutoListen(stopped=false){
     state.grid=null;saveChart();
   }
   state.replay=true;
-  if(state.scorer?.events.length)finish();else{releaseAll(false);state.phase='idle';idleUI();}
+  if(state.scorer?.events.length)finish();else{releaseAll(false);state.phase='idle';idleUI();if(guided())guide.onStopped(t('listenShort'));}
   if(!enough)status('listenShort',{},true);else status(stopped?'listenStopped':heard<duration-10?'listenPartial':'listenSaved',{n:onsets.length});
 }
 
-async function chooseInput(mode){
+async function chooseInput(mode,live=null){
   if(state.busy||state.calibration)return;
   if(mode===state.input&&(mode!=='hand'||state.hand?.active))return;
   if(state.phase==='playing')pause();
@@ -394,14 +403,14 @@ async function chooseInput(mode){
   state.busy=true;refreshControls();status('loadingHand');
   try{
     const {HandInput}=await import('./input/hand.mjs');
-    const hand=new HandInput({setup:state.setup,onInput:(lane,down,stamp)=>input(lane,down,stamp,'hand'),onFrame:hands=>state.view?.showHands(hands,true),onStatus:key=>{
+    const hand=new HandInput({setup:state.setup,onInput:(lane,down,stamp)=>input(lane,down,stamp,'hand'),onAnalysis:live?.onAnalysis,onProgress:live?.onProgress,onFrame:hands=>state.view?.showHands(hands,true),onStatus:key=>{
       status(key,{},key==='HAND_LOST'||key==='HAND_LOAD');
       if(key==='HAND_LOST'&&['playing','recording'].includes(state.phase)&&!state.auto)pause('HAND_LOST');
     }});
-    await hand.start();if(generation!==handGeneration){hand.stop();return;}state.hand=hand;
-    hand.stream.getVideoTracks()[0].onended=()=>{hand.stop();status('frameLost',{},true);pause('frameLost');};
-    state.busy=false;await calibrate();
-  }catch(error){report(error);state.input='keyboard';state.offset=state.offsets.keyboard;selected('[data-input]','input','keyboard');state.view?.showHands([],false);}
+    await hand.start(live||{});if(generation!==handGeneration){hand.stop();return;}state.hand=hand;
+    hand.stream.getVideoTracks()[0].onended=()=>{hand.stop();status('frameLost',{},true);pause('frameLost');if(guided())guide.onCameraEnded();};
+    state.busy=false;if(!live)await calibrate();
+  }catch(error){report(error);state.input='keyboard';state.offset=state.offsets.keyboard;selected('[data-input]','input','keyboard');state.view?.showHands([],false);if(live)throw error;}
   finally{state.busy=false;refreshControls();}
 }
 
@@ -537,6 +546,12 @@ async function shareChart(){
     catch{status('chartInAddress');}
   }catch(error){report(error);}
 }
+// The guided start is for hands that need more time: wider windows, same notes.
+function kindWindows(){
+  if(!guided())return;
+  const {perfect,good}=DIFFICULTIES[state.difficulty];
+  state.scorer.windows={perfect:perfect*1.4,good:Math.min(good*1.6,.32)};
+}
 async function loadLocal(event){
   const file=event.target.files?.[0];if(!file||state.busy)return;
   state.busy=true;refreshControls();status('analyzing',{n:0});
@@ -584,11 +599,13 @@ $('#ad-gate').addEventListener('click',()=>{
   $('#ad-gate').setAttribute('aria-pressed',String(active));$('#ad-gate').textContent=t(active?'adResume':'adPause');status(active?'adHeld':'seekReset');
 });
 $('#help-button').addEventListener('click',()=>{$('#field-guide').hidden=!$('#field-guide').hidden;if(!$('#field-guide').hidden)$('#field-guide').scrollIntoView({block:'start'});});$('#close-guide').addEventListener('click',()=>{$('#field-guide').hidden=true;$('#help-button').focus();});
-$('#language').addEventListener('click',()=>{setLanguage(getLanguage()==='en'?'es':'en');refreshControls();status(...lastStatus);if(state.summary)renderResults(state.summary,state.auto,state.setup.channels);});
+function changeLanguage(lang){setLanguage(lang);store('guante:language',lang);refreshControls();}
+$('#language').addEventListener('click',()=>{changeLanguage(getLanguage()==='en'?'es':'en');status(...lastStatus);if(state.summary)renderResults(state.summary,state.auto,state.setup.channels);});
 document.addEventListener('keydown',event=>{
   if(['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;
   const lane=LANE_KEYS[laneTotal()].indexOf(event.code);
   if(lane>=0){event.preventDefault();if(!event.repeat)input(lane,true,performance.now(),'key');}
+  if(guided()){if(event.code==='Escape'&&!event.repeat)guide.escape();return;}
   if(event.code==='Escape'&&!event.repeat){if(state.calibration)cancelCalibration();else if(['paused','record-paused'].includes(state.phase))resume();else pause();}
   if(event.code==='Space'&&state.source==='youtube'&&event.target.tagName!=='BUTTON'){event.preventDefault();if(!event.repeat)tapTempo();}
 });
@@ -610,7 +627,7 @@ async function demo(){
   switchSource('builtin');await start(true);return state;
 }
 $('#demo').addEventListener('click',demo);
-window.__game={state,demo,get summary(){return state.summary;},get setup(){return state.setup;},get listen(){const l=state.listen;return Object.freeze({active:Boolean(l),latency:l?.latency??0,measured:Boolean(l?.measured),tries:l?.tries??0,beat:l?.beat??null,heard:l?.map.heard??0,onsets:l?l.map.onsets(l.onsets):[]});},setSetup};
+window.__game={state,get guide(){return guide;},demo,get summary(){return state.summary;},get setup(){return state.setup;},get listen(){const l=state.listen;return Object.freeze({active:Boolean(l),latency:l?.latency??0,measured:Boolean(l?.measured),tries:l?.tries??0,beat:l?.beat??null,heard:l?.map.heard??0,onsets:l?l.map.onsets(l.onsets):[]});},setSetup};
 const offsets=read('guante:offsets');
 if(offsets&&['keyboard','touch','hand'].every(k=>Number.isFinite(offsets[k])&&offsets[k]>=-250&&offsets[k]<=350)){state.offsets=offsets;state.offset=offsets.keyboard;}
 if(!navigator.mediaDevices?.getDisplayMedia){state.chartMode='grid';selected('[data-chart-mode]','chartMode','grid');}
@@ -618,8 +635,47 @@ renderHandConfig();
 $('#any-finger').addEventListener('click',()=>setSetup({anyFinger:!state.setup.anyFinger}));
 $('#long-notes').addEventListener('click',()=>setSetup({longNotes:!state.setup.longNotes}));
 $('#reach').addEventListener('input',event=>setSetup({reach:Number(event.target.value)}));
-setLanguage('en');refreshControls();requestAnimationFrame(frame);
+const guideAPI={
+  state,
+  unlockAudio(){audioContext().resume().catch(()=>{});},
+  warm(){ensureScene().catch(console.error);if(state.source==='builtin')synthesize().catch(console.error);},
+  warmCamera(){import('./input/hand.mjs').then(hand=>hand.loadModel()).catch(console.error);},
+  async configure({channels,difficulty,source}){
+    if(state.source!==source)switchSource(source);
+    state.difficulty=difficulty;selected('[data-difficulty]','difficulty',difficulty);
+    setSetup({channels,longNotes:false,anyFinger:false});
+    await ensureScene();syncScene();state.view.setGuided(activeChannels(channels).map(id=>FINGER_COLOR[channelInfo(id).finger]));
+  },
+  async openCamera(live){state.input='';await chooseInput('hand',live);if(!state.hand)throw new Error('HAND_LOAD');},
+  closeCamera(){handGeneration++;state.hand?.stop();state.hand=null;if(state.input==='hand')state.input='touch';},
+  async useInput(mode){if(mode!=='hand')await chooseInput(mode);},
+  // Without a rhythm calibration, the measured camera delay is the best starting point.
+  cameraDelay(ms){if(!state.offsets.hand&&Number.isFinite(ms))setOffset(Math.max(0,Math.min(250,ms)));},
+  async start(){const phase=state.phase;if(phase==='paused')state.phase='idle';await start();return state.phase==='playing'?null:t(...lastStatus);},
+  // Leave a game without results.
+  abort(){stopListening();releaseAll(false);state.transport?.pause();state.scorer=null;state.phase='idle';if(state.source==='youtube')state.replay=true;idleUI();},
+  pause,resume,finish,
+  async loadFile(file){if(state.source!=='local')switchSource('local');await loadLocal({target:{files:[file]}});return state.local?.onsets.length?null:t(...lastStatus);},
+  hasFile:()=>state.source==='local'&&Boolean(state.local),
+  async loadVideo(id){
+    if(state.source!=='youtube')switchSource('youtube');
+    if(state.transport?.kind!=='youtube'||state.transport.id!==id){$('#youtube-url').value=`https://www.youtube.com/watch?v=${id}`;await loadYouTube();}
+    return state.transport?.kind==='youtube'?{ready:Boolean(state.saved),title:state.transport.player.getVideoData?.().title||''}:{error:t(...lastStatus)};
+  },
+  // Phones, Safari and Firefox cannot share the sound of a tab.
+  canListen:Boolean(navigator.mediaDevices?.getDisplayMedia)&&/Chrome\//.test(navigator.userAgent)&&!/Android|iPhone|iPad|Mobile/.test(navigator.userAgent),
+  async listen(){await startListening();return state.phase==='playing'?null:t(...lastStatus);},
+  tap(){tapTempo();return {taps:state.taps.length,ready:Boolean(state.saved)};},
+  forgetBeat(){state.saved=null;state.grid=null;state.taps=[];},
+  replay(){state.transport?.pause();state.replay=true;},
+  changeLanguage,
+  leave(){state.view?.setGuided(null);$('#results').hidden=true;state.phase='idle';idleUI();this.closeCamera();if(state.input!=='keyboard'){state.input='';chooseInput('keyboard');}},
+};
+setLanguage(read('guante:language')==='en'?'en':'es');refreshControls();requestAnimationFrame(frame);
 if(location.hash.startsWith('#chart=')){
   try{sharedChart=decodeChart(location.hash);switchSource('youtube');$('#youtube-url').value=`https://www.youtube.com/watch?v=${sharedChart.id}`;status('sharedLoaded');}
   catch(error){status('Invalid chart link',{},true);}
 }
+// A shared pattern goes straight to the full panel, which knows how to open it.
+guide=new Guide(guideAPI);
+if(sharedChart)guide.showAdvanced();else guide.go('who');

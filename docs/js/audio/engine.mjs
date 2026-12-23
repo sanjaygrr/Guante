@@ -15,6 +15,14 @@ export function click(at, strong = false) {
   return osc;
 }
 
+// A short, soft note for a hit: one pitch per finger, all from the same scale.
+export function tone(lane) {
+  const ctx = audioContext(), osc = ctx.createOscillator(), gain = ctx.createGain(), at = ctx.currentTime;
+  osc.type = 'triangle'; osc.frequency.value = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51][lane] || 523.25;
+  gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(.13, at + .008); gain.gain.exponentialRampToValueAtTime(.0001, at + .22);
+  osc.connect(gain).connect(ctx.destination); osc.start(at); osc.stop(at + .24);
+}
+
 export class AudioTransport {
   constructor(buffer) {
     this.buffer = buffer; this.duration = buffer.duration; this.position = 0; this.playing = false;
