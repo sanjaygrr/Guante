@@ -2,6 +2,7 @@ import { generateChart, chartFromOnsets, DIFFICULTIES } from './core/chart.mjs';
 import { Score } from './core/scoring.mjs';
 import { estimateTempo, latencyOffset } from './core/tempo.mjs';
 import { videoId, encodeChart, decodeChart, validateChart, packNotes, unpackNotes } from './core/codec.mjs';
+import { activeChannels, channelInfo, fingerMask, KEY_LABEL, LANE_KEYS, PRESETS, requiredHands, validateSetup } from './core/setup.mjs';
 import { audioContext, AudioTransport, localAudio, click } from './audio/engine.mjs';
 import { SONG, synthesize } from './audio/synth.mjs';
 import { t, setLanguage, getLanguage } from './i18n.mjs';
@@ -9,8 +10,8 @@ import { renderResults } from './view/results.mjs';
 
 const $=selector=>document.querySelector(selector);
 const $$=selector=>[...document.querySelectorAll(selector)];
-const pads=$$('.pad');
-const state={phase:'idle',source:'builtin',input:'keyboard',difficulty:'pulse',transport:null,chart:[],scorer:null,auto:false,busy:false,offset:0,offsets:{keyboard:0,touch:0,hand:0},taps:[],grid:null,saved:null,recorded:[],chartMode:'grid',summary:null,hand:null,calibration:null,local:null,view:null};
+const state={phase:'idle',source:'builtin',input:'keyboard',difficulty:'pulse',transport:null,chart:[],scorer:null,auto:false,busy:false,offset:0,offsets:{keyboard:0,touch:0,hand:0},taps:[],grid:null,saved:null,recorded:[],chartMode:'grid',summary:null,hand:null,calibration:null,local:null,view:null,setup:null};
+state.setup=validateSetup(read('guante:setup'));
 const pressed=new Map();
 let lastStatus=['ready',{},false],feedbackUntil=0,renderAt=0,lastTime=0,sharedChart=null;
 let handGeneration=0;
@@ -26,7 +27,7 @@ function idleUI(){
   $('#scene-status').textContent=t('awaiting');refreshControls();
 }
 function activeUI(){
-  document.body.classList.add('playing');$('#intro').hidden=true;$('#hud').hidden=false;$('#pause').disabled=false;$('#results').hidden=true;
+  document.body.classList.add('playing');$('#intro').hidden=true;$('#hud').hidden=false;$('#pause').disabled=false;$('#pause').textContent=t('pause');$('#results').hidden=true;
   $('#scene-status').textContent=t(state.auto?'demoLabel':state.phase==='recording'?'recording':'running');refreshControls();
 }
 function refreshControls(){
@@ -43,19 +44,137 @@ function refreshControls(){
   $('#record-start').disabled=!yt||state.busy||Boolean(state.calibration)||state.phase==='playing'||state.phase==='paused';
   $('#record-start').textContent=t(state.phase==='recording'||state.phase==='record-paused'?'recordStop':'recordStart');
   $('#share-chart').disabled=!state.saved;
-  $('#input-hint').textContent=t(state.input==='hand'?'handHint':state.input==='touch'?'touchHint':'keyHint');
+  const keys=LANE_KEYS[laneTotal()].map(code=>KEY_LABEL[code]).join(' ');
+  let hint=t(state.input==='hand'?'handHint':state.input==='touch'?'touchHint':'keyHint',{keys});
+  if(state.setup.longNotes)hint+=` ${t('holdHint')}`;
+  if(state.setup.anyFinger)hint+=` ${t('anyFingerHint')}`;
+  $('#input-hint').textContent=hint;
   $('#mode-label').textContent=t(state.input==='hand'?'handMode':state.input==='touch'?'touchMode':'keyboard');
   $('#privacy').hidden=state.input!=='hand';
   $('#offset-label').textContent=t('offset',{n:`${state.offset>=0?'+':''}${state.offset}`});$('#offset').value=state.offset;
   $('#youtube-instructions').textContent=t(state.chartMode==='grid'?'ytGridHint':'recordHint');
   $('#record-start').hidden=state.chartMode!=='record';$('#tap-tempo').hidden=state.chartMode!=='grid';
   $('#bpm-label').textContent=state.source==='local'?'SPECTRAL / 4 CH':`${Math.round(state.grid?.bpm||SONG.bpm)} BPM / 4:4`;
+  const tooMany=laneTotal()>4&&state.chartMode==='record';
+  const recording=['recording','record-paused'].includes(state.phase);
+  $('#record-start').disabled=!yt||state.busy||Boolean(state.calibration)||state.phase==='playing'||state.phase==='paused'||(tooMany&&!recording);
+  $('#youtube-instructions').textContent=t(tooMany?'recordLanes':state.chartMode==='grid'?'ytGridHint':'recordHint');
+  $('#scene').setAttribute('aria-label',t('sceneLabel'));
+  $('#raster').setAttribute('aria-label',t('rasterLabel'));
+  $('#input-channels').textContent=String(laneTotal()).padStart(2,'0');
+  syncHandConfig();
+  renderPads();
+  $$('#hands-section button, #reach').forEach(el=>{el.disabled=locked;});
+}
+
+function laneTotal(){return activeChannels(state.setup.channels).length;}
+function shapeNotes(notes,{remap=false}={}){
+  const lanes=laneTotal();
+  return notes.map(note=>({time:note.time,lane:remap?((note.lane%lanes)+lanes)%lanes:note.lane,duration:state.setup.longNotes?note.duration:0}));
+}
+function syncScene(){
+  if(!state.view)return;
+  const channels=state.setup.channels;
+  const both=requiredHands(channels)===2;
+  const sides=both?['left','right']:[channels.slice(0,4).some(Boolean)?'left':'right'];
+  state.view.setLanes(sides.length===2||channels.some(Boolean)?activeChannels(channels).length:1);
+  state.view.setHandPlan({count:sides.length,sides,masks:{left:fingerMask(channels,'left'),right:fingerMask(channels,'right')}});
+}
+function setSetup(partial={}){
+  const merged={...state.setup,...partial};
+  if(partial.channels)merged.channels=partial.channels.slice();
+  const next=validateSetup(merged);
+  const reachChanged=next.reach!==state.setup.reach;
+  releaseAll(false);
+  state.setup=next;
+  if(state.phase==='results'){state.phase='idle';state.summary=null;$('#results').hidden=true;idleUI();}
+  store('guante:setup',next);
+  syncScene();
+  refreshControls();
+  state.hand?.configure(next,{reachChanged})?.catch?.(error=>console.error(error));
+}
+let padSignature='';
+function renderPads(){
+  const signature=`${state.setup.channels.join('')}:${getLanguage()}`;
+  const root=$('#pads');
+  if(signature!==padSignature){
+    padSignature=signature;
+    const active=activeChannels(state.setup.channels);
+    const keys=LANE_KEYS[active.length];
+    const both=requiredHands(state.setup.channels)===2;
+    root.replaceChildren();
+    root.dataset.lanes=String(active.length);
+    root.style.setProperty('--lanes',String(active.length));
+    active.forEach((id,lane)=>{
+      const info=channelInfo(id);
+      const finger=t(info.finger);
+      const hand=both?`${t(info.hand==='left'?'leftShort':'rightShort')} `:'';
+      const key=KEY_LABEL[keys[lane]];
+      const button=document.createElement('button');
+      button.type='button';button.className='pad';button.dataset.lane=String(lane);
+      button.setAttribute('aria-label',`${both?`${t(info.hand==='left'?'leftHand':'rightHand')}, `:''}${finger}, ${t('laneWord')} ${lane+1}, ${key}`);
+      const number=document.createElement('span');number.className='pad-number';number.textContent=String(lane+1).padStart(2,'0');
+      const glyph=document.createElement('strong');glyph.textContent=key;
+      const name=document.createElement('span');name.className='finger-name';name.textContent=`${hand}${finger}`;
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 60 12');svg.setAttribute('aria-hidden','true');
+      const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+      path.setAttribute('d','M0 6h22l4-5 5 10 4-5h25');svg.append(path);
+      button.append(number,glyph,name,svg);root.append(button);
+    });
+  }
+  $$('#pads .pad').forEach(pad=>pad.classList.toggle('down',pressed.has(Number(pad.dataset.lane))));
+}
+function renderHandConfig(){
+  const root=$('#hand-config');root.replaceChildren();
+  for(const side of ['left','right']){
+    const group=document.createElement('div');group.className='hand-group';group.setAttribute('role','group');
+    const name=document.createElement('span');name.className='hand-name';name.dataset.i18n=side==='left'?'leftHand':'rightHand';name.textContent=t(name.dataset.i18n);
+    const row=document.createElement('div');row.className='hand-fingers';
+    for(const id of (side==='left'?[0,1,2,3]:[4,5,6,7])){
+      const button=document.createElement('button');button.type='button';button.className='finger-toggle';button.dataset.channel=String(id);button.dataset.finger=channelInfo(id).finger;
+      button.addEventListener('click',()=>{
+        const channels=state.setup.channels.slice();
+        if(channels[id]&&channels.filter(Boolean).length===1)return;
+        channels[id]=!channels[id];setSetup({channels});
+      });
+      row.append(button);
+    }
+    group.append(name,row);root.append(group);
+  }
+  const presets=$('#preset-row');presets.replaceChildren();
+  for(const key of ['oneFinger','twoFingers','oneHand','twoHands']){
+    const button=document.createElement('button');button.type='button';button.dataset.preset=key;
+    button.addEventListener('click',()=>setSetup({channels:PRESETS[key].slice()}));
+    presets.append(button);
+  }
+}
+function syncHandConfig(){
+  $$('.finger-toggle').forEach(button=>{
+    const id=Number(button.dataset.channel);
+    const info=channelInfo(id);
+    button.setAttribute('aria-pressed',String(state.setup.channels[id]));
+    button.textContent=t(info.finger);
+    button.setAttribute('aria-label',`${t(info.hand==='left'?'leftHand':'rightHand')}, ${t(info.finger)}`);
+  });
+  $$('[data-preset]').forEach(button=>{
+    const preset=PRESETS[button.dataset.preset];
+    button.setAttribute('aria-pressed',String(preset.every((on,index)=>on===state.setup.channels[index])));
+    button.textContent=t(button.dataset.preset);
+  });
+  const any=$('#any-finger'),notes=$('#long-notes');
+  if(any)any.setAttribute('aria-pressed',String(state.setup.anyFinger));
+  if(notes)notes.setAttribute('aria-pressed',String(state.setup.longNotes));
+  if($('#reach'))$('#reach').value=String(state.setup.reach);
+  if($('#lane-count'))$('#lane-count').textContent=String(laneTotal()).padStart(2,'0');
+  if($('#reach-control'))$('#reach-control').hidden=state.input!=='hand';
+  if($('#reach-help'))$('#reach-help').hidden=state.input!=='hand';
 }
 
 async function loadScene(){
   try{
     const {SignalScene}=await import('./view/scene.mjs');
-    state.view=new SignalScene($('#scene'),$('#raster'));state.view.reset();
+    state.view=new SignalScene($('#scene'),$('#raster'));state.view.reset();syncScene();
   }catch(error){status('WEBGL',{},true);throw error;}
 }
 const viewReady=loadScene();viewReady.catch(console.error);
@@ -64,15 +183,16 @@ function releaseAll(judge=true){
   for(const lane of pressed.keys()){
     if(judge&&state.phase==='playing')feedback(state.scorer?.release(lane,(state.transport?.time||0)-state.offset/1000));
     if(state.phase==='recording')recordRelease(lane);
-    pads[lane].classList.remove('down');
+    padEl(lane)?.classList.remove('down');
   }pressed.clear();
 }
+function padEl(lane){return document.querySelector(`#pads .pad[data-lane="${lane}"]`);}
 function feedback(event){
   if(!event)return;
   state.view?.pulse(event.lane,event.kind,event.time);
   if(!event.holding)state.view?.record(event);
-  const pad=pads[event.lane];
-  if(event.kind!=='miss'){
+  const pad=padEl(event.lane);
+  if(pad&&event.kind!=='miss'){
     pad.classList.add('flash');setTimeout(()=>pad.classList.remove('flash'),90);
   }
   $('#judgment').textContent=t(event.holding?'hold':event.kind);$('#judgment').classList.add('on');feedbackUntil=performance.now()+300;
@@ -82,18 +202,18 @@ function updateScore(){const s=state.scorer;$('#score-value').textContent=String
 function input(lane,down,stamp=performance.now(),source='manual'){
   if(down){
     const sources=pressed.get(lane)||new Set();if(sources.has(source))return;
-    const wasDown=sources.size>0;sources.add(source);pressed.set(lane,sources);pads[lane].classList.add('down');
+    const wasDown=sources.size>0;sources.add(source);pressed.set(lane,sources);padEl(lane)?.classList.add('down');
     if(wasDown)return;
     state.view?.pulse(lane);
     if(state.calibration){state.calibration.taps.push(stamp/1000);return;}
     if(state.phase==='recording'&&state.transport.playing){recordDown(lane);return;}
     if(state.phase==='playing'&&!state.auto&&state.transport?.playing){
       const at=state.transport.time+(stamp-performance.now())/1000-state.offset/1000;
-      feedback(state.scorer.hit(lane,at));
+      feedback(state.setup.anyFinger?state.scorer.hitAny(at,lane):state.scorer.hit(lane,at));
     }
   }else{
     const sources=pressed.get(lane);if(!sources)return;sources.delete(source);if(sources.size)return;
-    pressed.delete(lane);pads[lane].classList.remove('down');
+    pressed.delete(lane);padEl(lane)?.classList.remove('down');
     if(state.phase==='recording')recordRelease(lane);
     if(state.phase==='playing'&&!state.auto&&state.transport?.playing)feedback(state.scorer.release(lane,state.transport.time-state.offset/1000));
   }
@@ -110,11 +230,12 @@ function switchSource(source){
 
 function chartForSource(start=0){
   const difficulty=state.difficulty;
-  if(state.source==='builtin')return generateChart({bpm:SONG.bpm,duration:SONG.duration,difficulty,start:4});
-  if(state.source==='local')return chartFromOnsets(state.local.onsets,difficulty,state.local.buffer.duration);
-  if(state.saved?.mode==='record')return unpackNotes(state.saved.notes);
+  const lanes=laneTotal();
+  if(state.source==='builtin')return shapeNotes(generateChart({bpm:SONG.bpm,duration:SONG.duration,difficulty,start:4,lanes}));
+  if(state.source==='local')return shapeNotes(chartFromOnsets(state.local.onsets,difficulty,state.local.buffer.duration,lanes));
+  if(state.saved?.mode==='record')return shapeNotes(unpackNotes(state.saved.notes),{remap:true});
   const grid=state.grid||state.saved;
-  return generateChart({bpm:grid.bpm,phase:grid.phase,duration:state.transport.duration||state.saved.duration,difficulty,start});
+  return shapeNotes(generateChart({bpm:grid.bpm,phase:grid.phase,duration:state.transport.duration||state.saved.duration,difficulty,start,lanes}));
 }
 
 async function start(auto=false){
@@ -141,7 +262,7 @@ async function start(auto=false){
     const from=state.transport.time;
     state.chart=chartForSource(state.source==='youtube'&&state.saved?.mode==='grid'?0:from+2);
     if(!state.chart.length)throw new Error('noNotes');
-    state.scorer=new Score(state.chart,state.difficulty,from);state.view.reset(state.transport.duration);
+    state.scorer=new Score(state.chart,state.difficulty,from,laneTotal());state.view.reset(state.transport.duration);
     state.auto=auto;state.phase='playing';lastTime=from;state.summary=null;releaseAll(false);activeUI();updateScore();$('#pause-sheet').hidden=true;
     await state.transport.play();status(auto?'demoStatus':'ready');
     $('#duration').textContent=timeLabel(state.transport.duration);
@@ -166,7 +287,7 @@ function finish(){
   if(state.phase==='recording'||state.phase==='record-paused'){finishRecording();return;}
   if(!state.scorer)return;
   releaseAll();state.transport?.pause();state.phase='results';state.summary=state.scorer.summary();
-  renderResults(state.summary,state.auto);$('#results').hidden=false;$('#pause-sheet').hidden=true;$('#hud').hidden=true;$('#pause').disabled=true;$('#intro').hidden=true;document.body.classList.remove('playing');refreshControls();status('finished');
+  renderResults(state.summary,state.auto,state.setup.channels);$('#results').hidden=false;$('#pause-sheet').hidden=true;$('#hud').hidden=true;$('#pause').disabled=true;$('#intro').hidden=true;document.body.classList.remove('playing');refreshControls();status('finished');
 }
 
 async function chooseInput(mode){
@@ -174,19 +295,19 @@ async function chooseInput(mode){
   if(mode===state.input&&(mode!=='hand'||state.hand?.active))return;
   if(state.phase==='playing')pause();
   const generation=++handGeneration;releaseAll();state.hand?.stop();state.hand=null;state.input=mode;
-  state.offset=state.offsets[mode]||0;selected('[data-input]','input',mode);state.view?.hand(null,mode==='hand');refreshControls();
+  state.offset=state.offsets[mode]||0;selected('[data-input]','input',mode);state.view?.showHands([],mode==='hand');refreshControls();
   if(mode!=='hand'){status('ready');return;}
   state.busy=true;refreshControls();status('loadingHand');
   try{
     const {HandInput}=await import('./input/hand.mjs');
-    const hand=new HandInput({onInput:(lane,down,stamp)=>input(lane,down,stamp,'hand'),onFrame:points=>state.view?.hand(points),onStatus:key=>{
+    const hand=new HandInput({setup:state.setup,onInput:(lane,down,stamp)=>input(lane,down,stamp,'hand'),onFrame:hands=>state.view?.showHands(hands,true),onStatus:key=>{
       status(key,{},key==='HAND_LOST'||key==='HAND_LOAD');
       if(key==='HAND_LOST'&&['playing','recording'].includes(state.phase)&&!state.auto)pause('HAND_LOST');
     }});
     await hand.start();if(generation!==handGeneration){hand.stop();return;}state.hand=hand;
     hand.stream.getVideoTracks()[0].onended=()=>{hand.stop();status('frameLost',{},true);pause('frameLost');};
     state.busy=false;await calibrate();
-  }catch(error){report(error);state.input='keyboard';state.offset=state.offsets.keyboard;selected('[data-input]','input','keyboard');state.view?.hand(null,false);}
+  }catch(error){report(error);state.input='keyboard';state.offset=state.offsets.keyboard;selected('[data-input]','input','keyboard');state.view?.showHands([],false);}
   finally{state.busy=false;refreshControls();}
 }
 
@@ -199,7 +320,7 @@ async function calibrate(){
   state.hand?.calibrate();releaseAll(false);$('#calibration-sheet').hidden=false;$('#results').hidden=true;$('#intro').hidden=true;refreshControls();
 }
 function cancelCalibration(){
-  state.calibration?.nodes.forEach(node=>{try{node?.stop();}catch{}});state.hand?.finishCalibration();state.calibration=null;
+  state.calibration?.nodes.forEach(node=>{try{node?.stop();}catch{}});state.hand?.cancelCalibration();state.calibration=null;
   $('#calibration-sheet').hidden=true;$('#intro').hidden=state.phase!=='idle';releaseAll(false);refreshControls();
 }
 function calibrationFrame(now){
@@ -209,8 +330,8 @@ function calibrationFrame(now){
   $('#cal-instruction').textContent=t(elapsed<2?(state.input==='hand'?'calOpen':'calReady'):(state.input==='hand'?'calPinch':'calTap'));
   $('#calibration-sheet').classList.toggle('pulse',elapsed>=2&&elapsed%1<.1);
   if(now/1000<c.end)return;
-  const offset=latencyOffset(c.taps.filter(t=>t>=c.begin+1.6),c.cues);
-  const camera=state.hand?.finishCalibration();cancelCalibration();
+  const camera=state.hand?.finishCalibration();
+  const offset=latencyOffset((camera?.taps||c.taps).filter(t=>t>=c.begin+1.6),c.cues);cancelCalibration();
   if(camera){$('#pipeline').hidden=false;$('#pipeline').textContent=t('pipeline',{n:camera.pipeline,kind:t(camera.measured?'measured':'estimated')});}
   if(offset===null){status('calFailed',{},true);return;}
   setOffset(offset);status('calDone',{offset:`${offset>=0?'+':''}${offset}`});
@@ -246,7 +367,7 @@ function onYouTubeEvent(type,data){
   if(type==='seek'){
     state.taps=[];$('#tap-count').textContent='0 / 8';
     if(state.phase==='recording'){closeRecordedHolds();state.recorded=state.recorded.filter(n=>n.time<data);}
-    if(state.phase==='playing'&&state.scorer){releaseAll(false);state.scorer=new Score(state.chart,state.difficulty,data+.15);state.view.reset(state.transport.duration);updateScore();status('seekReset');}
+    if(state.phase==='playing'&&state.scorer){releaseAll(false);state.scorer=new Score(state.chart,state.difficulty,data+.15,laneTotal());state.view.reset(state.transport.duration);updateScore();status('seekReset');}
     lastTime=data;
   }
 }
@@ -271,7 +392,7 @@ function tapTempo(){
   if(state.phase==='playing'){
     // Keep history and visible approach notes intact; only future notes move.
     const cutoff=transport.time+3;
-    const chart=generateChart({...grid,duration:transport.duration,difficulty:state.difficulty,start:cutoff});
+    const chart=shapeNotes(generateChart({...grid,duration:transport.duration,difficulty:state.difficulty,start:cutoff,lanes:laneTotal()}));
     const keep=state.scorer.notes.filter(n=>n.time<cutoff);
     const previousEnd=Math.max(cutoff,...keep.map(n=>n.time+n.duration+.12));
     state.scorer.notes=[...keep,...chart.filter(n=>n.time>=previousEnd).map((n,i)=>({...n,id:keep.length+i,status:'pending'}))];state.chart=state.scorer.notes;
@@ -289,7 +410,7 @@ function recordDown(lane){
 function recordRelease(lane){
   const n=recordHeld.get(lane);if(!n)return;
   const length=Math.max(0,Math.min(30,state.transport.time-state.offset/1000-n.time,state.transport.duration-n.time));
-  n.duration=length>.22?length:0;recordHeld.delete(lane);state.view.record({lane,time:n.time,kind:'perfect'});
+  n.duration=state.setup.longNotes&&length>.22?length:0;recordHeld.delete(lane);state.view.record({lane,time:n.time,kind:'perfect'});
 }
 function closeRecordedHolds(){for(const lane of recordHeld.keys())recordRelease(lane);}
 // YouTube reports a duration of 0 until the video has started once.
@@ -301,6 +422,7 @@ async function knownDuration(transport){
 }
 async function toggleRecording(){
   if(['recording','record-paused'].includes(state.phase)){finishRecording();return;}
+  if(laneTotal()>4){status('recordLanes',{},true);return;}
   if(state.transport?.kind!=='youtube')return;
   if(!await knownDuration(state.transport)){status('liveUnsupported');return;}
   state.transport.seek(0);state.recorded=[];recordHeld.clear();state.auto=false;state.scorer=null;state.phase='recording';state.view.reset(state.transport.duration);releaseAll(false);activeUI();
@@ -367,23 +489,21 @@ $('#ad-gate').addEventListener('click',()=>{
   $('#ad-gate').setAttribute('aria-pressed',String(active));$('#ad-gate').textContent=t(active?'adResume':'adPause');status(active?'adHeld':'seekReset');
 });
 $('#help-button').addEventListener('click',()=>{$('#field-guide').hidden=!$('#field-guide').hidden;if(!$('#field-guide').hidden)$('#field-guide').scrollIntoView({block:'start'});});$('#close-guide').addEventListener('click',()=>{$('#field-guide').hidden=true;$('#help-button').focus();});
-$('#language').addEventListener('click',()=>{setLanguage(getLanguage()==='en'?'es':'en');refreshControls();status(...lastStatus);if(state.summary)renderResults(state.summary,state.auto);});
-const codes=['KeyD','KeyF','KeyJ','KeyK'];
+$('#language').addEventListener('click',()=>{setLanguage(getLanguage()==='en'?'es':'en');refreshControls();status(...lastStatus);if(state.summary)renderResults(state.summary,state.auto,state.setup.channels);});
 document.addEventListener('keydown',event=>{
   if(['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;
-  const lane=codes.indexOf(event.code);
+  const lane=LANE_KEYS[laneTotal()].indexOf(event.code);
   if(lane>=0){event.preventDefault();if(!event.repeat)input(lane,true,performance.now(),'key');}
   if(event.code==='Escape'&&!event.repeat){if(state.calibration)cancelCalibration();else if(['paused','record-paused'].includes(state.phase))resume();else pause();}
   if(event.code==='Space'&&state.source==='youtube'&&event.target.tagName!=='BUTTON'){event.preventDefault();if(!event.repeat)tapTempo();}
 });
-document.addEventListener('keyup',event=>{const lane=codes.indexOf(event.code);if(lane>=0)input(lane,false,performance.now(),'key');});
-pads.forEach((pad,lane)=>{
-  pad.addEventListener('pointerdown',event=>{event.preventDefault();pad.setPointerCapture(event.pointerId);input(lane,true,performance.now(),`pointer${event.pointerId}`);});
-  const release=event=>input(lane,false,performance.now(),`pointer${event.pointerId}`);
-  pad.addEventListener('pointerup',release);pad.addEventListener('pointercancel',release);pad.addEventListener('lostpointercapture',release);
-  pad.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();if(!event.repeat)input(lane,true,performance.now(),'accessible');}});
-  pad.addEventListener('keyup',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();input(lane,false,performance.now(),'accessible');}});
-});
+document.addEventListener('keyup',event=>{const lane=LANE_KEYS[laneTotal()].indexOf(event.code);if(lane>=0)input(lane,false,performance.now(),'key');});
+const padTarget=event=>event.target.closest?.('.pad');
+$('#pads').addEventListener('pointerdown',event=>{const pad=padTarget(event);if(!pad)return;event.preventDefault();pad.setPointerCapture(event.pointerId);input(Number(pad.dataset.lane),true,performance.now(),`pointer${event.pointerId}`);});
+const padRelease=event=>{const pad=padTarget(event);if(!pad)return;input(Number(pad.dataset.lane),false,performance.now(),`pointer${event.pointerId}`);};
+$('#pads').addEventListener('pointerup',padRelease);$('#pads').addEventListener('pointercancel',padRelease);$('#pads').addEventListener('lostpointercapture',padRelease);
+$('#pads').addEventListener('keydown',event=>{const pad=padTarget(event);if(!pad||!['Enter',' '].includes(event.key))return;event.preventDefault();event.stopPropagation();if(!event.repeat)input(Number(pad.dataset.lane),true,performance.now(),'accessible');});
+$('#pads').addEventListener('keyup',event=>{const pad=padTarget(event);if(!pad||!['Enter',' '].includes(event.key))return;event.preventDefault();event.stopPropagation();input(Number(pad.dataset.lane),false,performance.now(),'accessible');});
 window.addEventListener('blur',()=>releaseAll());
 document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();if(state.calibration)cancelCalibration();}});
 window.addEventListener('pagehide',()=>{state.hand?.stop();state.transport?.pause();});
@@ -395,9 +515,13 @@ async function demo(){
   switchSource('builtin');await start(true);return state;
 }
 $('#demo').addEventListener('click',demo);
-window.__game={state,demo,get summary(){return state.summary;}};
+window.__game={state,demo,get summary(){return state.summary;},get setup(){return state.setup;},setSetup};
 const offsets=read('guante:offsets');
 if(offsets&&['keyboard','touch','hand'].every(k=>Number.isFinite(offsets[k])&&offsets[k]>=-250&&offsets[k]<=350)){state.offsets=offsets;state.offset=offsets.keyboard;}
+renderHandConfig();
+$('#any-finger').addEventListener('click',()=>setSetup({anyFinger:!state.setup.anyFinger}));
+$('#long-notes').addEventListener('click',()=>setSetup({longNotes:!state.setup.longNotes}));
+$('#reach').addEventListener('input',event=>setSetup({reach:Number(event.target.value)}));
 setLanguage('en');refreshControls();requestAnimationFrame(frame);
 if(location.hash.startsWith('#chart=')){
   try{sharedChart=decodeChart(location.hash);switchSource('youtube');$('#youtube-url').value=`https://www.youtube.com/watch?v=${sharedChart.id}`;status('sharedLoaded');}

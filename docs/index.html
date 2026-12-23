@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#10110f">
-  <meta name="description" content="Your hand is the instrument. A four-lane rhythm experiment for webcam, keyboard and touch.">
+  <meta name="description" content="Your hand is the instrument. A rhythm experiment for webcam, keyboard and touch.">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>GUANTE — Make contact.</title>
   <meta property="og:title" content="Guante">
@@ -30,14 +30,14 @@
     <div class="workbench">
       <section class="field" aria-label="Rhythm instrument">
         <div class="stage" id="stage">
-          <canvas id="scene" aria-label="Four-lane 3D signal highway"></canvas>
+          <canvas id="scene" aria-label="Rhythm highway"></canvas>
           <div class="scene-grain" aria-hidden="true"></div>
           <div class="scene-top"><span><i class="live-dot"></i><span id="scene-status" data-i18n="awaiting">AWAITING INPUT</span></span><span id="bpm-label">120 BPM / 4:4</span></div>
 
           <div class="intro" id="intro">
             <div class="eyebrow" data-i18n="notGlove">NO GLOVE. JUST NERVE.</div>
             <h1 data-i18n-html="headline">Make<br><em>contact.</em></h1>
-            <p data-i18n="intro">Four fingers. One signal.<br>Your hand is the instrument.</p>
+            <p data-i18n-html="intro">Your fingers. One signal.<br>Your hand is the instrument.</p>
           </div>
 
           <div class="game-hud" id="hud" hidden>
@@ -46,7 +46,7 @@
           </div>
           <div class="judgment" id="judgment" aria-hidden="true"></div>
           <div class="raster-label"><span data-i18n="raster">FIRING HISTORY</span><span><i></i> <span data-i18n="hit">HIT</span> <b>×</b> <span data-i18n="miss">MISS</span></span></div>
-          <canvas id="raster" aria-label="Performance raster: one row per finger; crosses mark misses"></canvas>
+          <canvas id="raster" aria-label="Performance raster: one row per lane; crosses mark misses"></canvas>
 
           <section class="stage-sheet" id="pause-sheet" hidden aria-labelledby="pause-title">
             <span class="eyebrow" data-i18n="signalHeld">SIGNAL HELD</span><h2 id="pause-title" data-i18n="paused">Paused.</h2>
@@ -76,12 +76,7 @@
           </section>
         </div>
 
-        <div class="pads" id="pads" aria-label="Play lanes">
-          <button class="pad" data-lane="0" aria-label="Index finger, lane 1, key D"><span class="pad-number">01</span><strong>D</strong><span class="finger-name" data-i18n="index">INDEX</span><svg viewBox="0 0 60 12" aria-hidden="true"><path d="M0 6h22l4-5 5 10 4-5h25"/></svg></button>
-          <button class="pad" data-lane="1" aria-label="Middle finger, lane 2, key F"><span class="pad-number">02</span><strong>F</strong><span class="finger-name" data-i18n="middle">MIDDLE</span><svg viewBox="0 0 60 12" aria-hidden="true"><path d="M0 6h22l4-5 5 10 4-5h25"/></svg></button>
-          <button class="pad" data-lane="2" aria-label="Ring finger, lane 3, key J"><span class="pad-number">03</span><strong>J</strong><span class="finger-name" data-i18n="ring">RING</span><svg viewBox="0 0 60 12" aria-hidden="true"><path d="M0 6h22l4-5 5 10 4-5h25"/></svg></button>
-          <button class="pad" data-lane="3" aria-label="Pinky finger, lane 4, key K"><span class="pad-number">04</span><strong>K</strong><span class="finger-name" data-i18n="pinky">PINKY</span><svg viewBox="0 0 60 12" aria-hidden="true"><path d="M0 6h22l4-5 5 10 4-5h25"/></svg></button>
-        </div>
+        <div class="pads" id="pads" aria-label="Play lanes"></div>
         <div class="transport-strip"><span id="elapsed">00:00</span><div class="progress-track"><div id="song-progress"></div></div><span id="duration">01:12</span><button id="pause" class="text-button" disabled data-i18n="pause">Pause</button></div>
       </section>
 
@@ -104,23 +99,35 @@
           </div>
           <div id="local-config" class="source-config" hidden>
             <label class="file-drop"><span class="file-symbol">↥</span><strong data-i18n="chooseAudio">Choose audio</strong><span class="small-copy">MP3 / WAV / OGG / M4A</span><input id="audio-file" type="file" accept="audio/*"></label>
-            <p class="small-copy" data-i18n="localHint">Spectral onset analysis. Four frequency bands. Everything stays here.</p><p id="file-name" class="file-name"></p>
+            <p class="small-copy" data-i18n="localHint">Spectral onset analysis. Notes spread across the lanes you turned on. Everything stays here.</p><p id="file-name" class="file-name"></p>
           </div>
         </section>
 
         <section class="control-section">
-          <div class="control-title"><h2 data-i18n="inputMethod">INPUT METHOD</h2><span>04 CH</span></div>
+          <div class="control-title"><h2 data-i18n="inputMethod">INPUT METHOD</h2><span id="input-channels">04</span></div>
           <div class="segmented"><button data-input="keyboard" aria-pressed="true" data-i18n="keys">Keys</button><button data-input="touch" aria-pressed="false" data-i18n="touch">Touch</button><button data-input="hand" aria-pressed="false" data-i18n="hand">Hand ↗</button></div>
-          <p class="small-copy" id="input-hint" data-i18n="keyHint">D F J K. Press at the contact line. Keep pressing through long notes.</p>
+          <p class="small-copy" id="input-hint">D F J K. Press at the contact line. Keep pressing through long notes.</p>
           <p class="privacy" id="privacy" hidden data-i18n="privacy">Video never leaves your device. Only the skeleton is drawn.</p>
           <div class="cal-row"><span id="offset-label">OFFSET +0 MS</span><button class="text-button" id="calibrate" data-i18n="calibrate">Calibrate ↗</button></div>
           <label class="offset-control"><span data-i18n="manualOffset">TIMING OFFSET</span><input id="offset" type="range" min="-250" max="350" value="0" step="5" aria-label="Timing offset in milliseconds"></label>
           <p class="small-copy pipeline" id="pipeline" hidden></p>
         </section>
 
+        <section class="control-section" id="hands-section">
+          <div class="control-title"><h2 data-i18n="yourHands">YOUR HANDS</h2><span id="lane-count">04</span></div>
+          <div id="hand-config"></div>
+          <div class="preset-row" id="preset-row" role="group" aria-label="Hand presets"></div>
+          <div class="setup-toggles">
+            <button type="button" id="any-finger" aria-pressed="false" data-i18n="anyFinger">Any finger</button>
+            <button type="button" id="long-notes" aria-pressed="true" data-i18n="longNotes">Long notes</button>
+          </div>
+          <label class="offset-control" id="reach-control"><span data-i18n="pinchReach">Pinch reach</span><input id="reach" type="range" min="0.18" max="0.90" value="0.28" step="0.01"></label>
+          <p class="small-copy" id="reach-help" data-i18n="pinchReachHelp">How close counts as touching.</p>
+        </section>
+
         <section class="control-section difficulty-section">
-          <div class="control-title"><h2 data-i18n="intensity">INTENSITY</h2><span>01—03</span></div>
-          <div class="difficulties"><button data-difficulty="drift" aria-pressed="false"><i>Ⅰ</i><span>Drift</span><small data-i18n="easy">EASY</small></button><button data-difficulty="pulse" aria-pressed="true"><i>Ⅱ</i><span>Pulse</span><small data-i18n="normal">NORMAL</small></button><button data-difficulty="surge" aria-pressed="false"><i>Ⅲ</i><span>Surge</span><small data-i18n="hard">HARD</small></button></div>
+          <div class="control-title"><h2 data-i18n="intensity">INTENSITY</h2><span>01—04</span></div>
+          <div class="difficulties"><button data-difficulty="calm" aria-pressed="false"><i>Ⅰ</i><span>Calm</span><small data-i18n="easiest">EASIEST</small></button><button data-difficulty="drift" aria-pressed="false"><i>Ⅱ</i><span>Drift</span><small data-i18n="easy">EASY</small></button><button data-difficulty="pulse" aria-pressed="true"><i>Ⅲ</i><span>Pulse</span><small data-i18n="normal">NORMAL</small></button><button data-difficulty="surge" aria-pressed="false"><i>Ⅳ</i><span>Surge</span><small data-i18n="hard">HARD</small></button></div>
         </section>
         <div class="launch"><button class="primary start-button" id="start"><span data-i18n="start">Start session</span><span>↗</span></button><div class="launch-caption"><span data-i18n="headphones">HEADPHONES RECOMMENDED</span><button id="demo" class="text-button" data-i18n="watchDemo">Watch demo</button></div></div>
       </aside>
@@ -135,11 +142,11 @@
 
     <section class="field-guide" id="field-guide" hidden>
       <div class="guide-heading"><span class="eyebrow" data-i18n="protocol">THE PROTOCOL</span><h2 data-i18n="guideTitle">Small movements.<br>Big signal.</h2><button class="text-button" id="close-guide" data-i18n="close">Close ×</button></div>
-      <div class="guide-columns"><article><b>01 /</b><h3 data-i18n="guideInput">Make a connection</h3><p data-i18n="guideInputBody">Touch thumb to index, middle, ring or pinky to play a lane. Release to reset. Keep one hand in frame. Or use D F J K and the four touch pads.</p></article><article><b>02 /</b><h3 data-i18n="guideTime">Meet the line</h3><p data-i18n="guideTimeBody">Play when a note reaches the contact line. Hold long notes until the tail ends. Ten consecutive hits raise your multiplier, up to ×4. Esc pauses.</p></article><article><b>03 /</b><h3 data-i18n="guideRead">Read the trace</h3><p data-i18n="guideReadBody">Each hit sends a pulse down the signal. Each miss leaves a cross. Your final profile shows accuracy and mean timing for each finger. Negative is early. Positive is late.</p></article></div>
+      <div class="guide-columns"><article><b>01 /</b><h3 data-i18n="guideInput">Make a connection</h3><p data-i18n="guideInputBody">Turn on the fingers you want. Touch the thumb to one of them to play its lane. With Any finger on, that pinch plays the closest note. One hand or both. Keys and pads follow those lanes.</p></article><article><b>02 /</b><h3 data-i18n="guideTime">Meet the line</h3><p data-i18n="guideTimeBody">Play when a note reaches the contact line. Hold long notes until the tail ends. Ten consecutive hits raise your multiplier, up to ×4. Esc pauses.</p></article><article><b>03 /</b><h3 data-i18n="guideRead">Read the trace</h3><p data-i18n="guideReadBody">Each hit sends a pulse down the signal. Each miss leaves a cross. Your final profile shows accuracy and mean timing for each lane you turned on. Negative is early. Positive is late.</p></article></div>
       <p class="guide-footnote" data-i18n="guideLimits">YouTube patterns follow your beat grid, not detected audio. Live streams and songs over 12 minutes are unsupported. Ads cannot always be detected: use “Ad? Hold chart”. Camera timing includes an estimated pipeline delay unless frame capture timestamps are available. Nothing here makes a medical claim.</p>
     </section>
   </main>
-  <footer><span>GUANTE<span class="footer-divider">/</span><span data-i18n="footer">A STUDY IN HUMAN TIMING</span></span><span data-i18n="footerRight">FOUR FINGERS. NO PERFECTION REQUIRED.</span></footer>
+  <footer><span>GUANTE<span class="footer-divider">/</span><span data-i18n="footer">A STUDY IN HUMAN TIMING</span></span><span data-i18n="footerRight">YOUR FINGERS. NO PERFECTION REQUIRED.</span></footer>
   <noscript>This instrument needs JavaScript. No account required.</noscript>
   <script type="module" src="./js/app.mjs"></script>
 </body>
