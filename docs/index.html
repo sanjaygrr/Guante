@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10110f">
+  <meta name="description" content="Your hand is the instrument. A four-lane rhythm experiment for webcam, keyboard and touch.">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>GUANTE — Make contact.</title>
+  <meta property="og:title" content="Guante">
+  <meta property="og:description" content="A rhythm game you play with your bare hand.">
+  <meta property="og:image" content="https://sanjaygrr.github.io/Guante/preview.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="wordmark" href="./" aria-label="Guante home">guante<span class="brand-mark" aria-hidden="true">↗</span></a>
+    <div class="edition"><span class="live-dot"></span><span data-i18n="instrument">HUMAN INPUT / RHYTHM INSTRUMENT</span></div>
+    <nav><button id="help-button" class="text-button" data-i18n="guide">Field guide</button><span class="nav-rule"></span><button id="language" class="text-button" aria-label="Cambiar a español">ES</button></nav>
+  </header>
+
+  <main>
+    <div class="section-line"><span><b>01</b> <span data-i18n="liveSession">LIVE SESSION</span></span><span class="session-code">GNT—004 / <span id="mode-label">KEYBOARD</span></span></div>
+    <div class="workbench">
+      <section class="field" aria-label="Rhythm instrument">
+        <div class="stage" id="stage">
+          <canvas id="scene" aria-label="Four-lane 3D signal highway"></canvas>
+          <div class="scene-grain" aria-hidden="true"></div>
+          <div class="scene-top"><span><i class="live-dot"></i><span id="scene-status" data-i18n="awaiting">AWAITING INPUT</span></span><span id="bpm-label">120 BPM / 4:4</span></div>
+
+          <div class="intro" id="intro">
+            <div class="eyebrow" data-i18n="notGlove">NO GLOVE. JUST NERVE.</div>
+            <h1 data-i18n-html="headline">Make<br><em>contact.</em></h1>
+            <p data-i18n="intro">Four fingers. One signal.<br>Your hand is the instrument.</p>
+          </div>
+
+          <div class="game-hud" id="hud" hidden>
+            <div><span class="eyebrow" data-i18n="score">SCORE</span><strong id="score-value">000000</strong></div>
+            <div class="combo-block"><strong id="combo-value">0</strong><span class="eyebrow" data-i18n="combo">COMBO</span><b id="multiplier">×1</b></div>
+          </div>
+          <div class="judgment" id="judgment" aria-hidden="true"></div>
+          <div class="raster-label"><span data-i18n="raster">FIRING HISTORY</span><span><i></i> <span data-i18n="hit">HIT</span> <b>×</b> <span data-i18n="miss">MISS</span></span></div>
+          <canvas id="raster" aria-label="Performance raster: one row per finger; crosses mark misses"></canvas>
+
+          <section class="stage-sheet" id="pause-sheet" hidden aria-labelledby="pause-title">
+            <span class="eyebrow" data-i18n="signalHeld">SIGNAL HELD</span><h2 id="pause-title" data-i18n="paused">Paused.</h2>
+            <p id="pause-reason" data-i18n="takeBreath">Take a breath. Keep the rhythm.</p>
+            <button class="primary" id="resume" data-i18n="resume">Resume ↗</button>
+            <button class="text-button" id="quit" data-i18n="endSession">End session</button>
+          </section>
+
+          <section class="stage-sheet calibration-sheet" id="calibration-sheet" hidden aria-labelledby="cal-title">
+            <span class="eyebrow" data-i18n="timingProtocol">TIMING PROTOCOL / 10 SECONDS</span>
+            <h2 id="cal-title" data-i18n="findSignal">Find your signal.</h2>
+            <strong class="cal-number" id="cal-count">10</strong>
+            <p id="cal-instruction"></p>
+            <p class="small-copy" data-i18n="calNote">Follow the sound, not the flash. Four clean taps minimum.</p>
+            <button class="text-button" id="cancel-calibration" data-i18n="cancel">Cancel</button>
+          </section>
+
+          <section class="stage-sheet results-sheet" id="results" hidden aria-labelledby="result-title">
+            <div class="results-heading"><span class="eyebrow" data-i18n="sessionComplete">SESSION COMPLETE / RESPONSE PROFILE</span><span id="result-demo" class="eyebrow"></span></div>
+            <h2 id="result-title" data-i18n="signalReceived">Signal received.</h2>
+            <div class="result-totals"><div><strong id="result-accuracy">0%</strong><span data-i18n="accuracy">ACCURACY</span></div><div><strong id="result-points">0</strong><span data-i18n="score">SCORE</span></div><div><strong id="result-combo">0</strong><span data-i18n="bestCombo">BEST COMBO</span></div></div>
+            <div class="chart-head"><span data-i18n="finger">FINGER</span><span data-i18n="accuracy">ACCURACY</span><span data-i18n="timing">MEAN TIMING</span></div>
+            <div id="finger-results"></div>
+            <div class="timing-legend"><span data-i18n="early">EARLY</span><span>0</span><span data-i18n="late">LATE</span></div>
+            <p class="small-copy" id="result-detail"></p>
+            <div class="result-actions"><button class="primary" id="play-again" data-i18n="again">Run it again ↗</button><button class="text-button" id="close-results" data-i18n="changeSetup">Change setup</button></div>
+          </section>
+        </div>
+
+        <div class="pads" id="pads" aria-label="Play lanes">
+          <button class="pad" data-lane="0" aria-label="Index finger, lane 1, key D"><span class="pad-number">01</span><strong>D</strong><span class="finger-name" data-i18n="index">INDEX</span><svg viewBox="0 0 60 12" aria-hidden="true"><path d="M0 6h22l4-5 5 10 4-5h25"/></svg></button>
+          <button class="pad" data-lane="1" aria-label="Middle finger, lane 2, key F"><span class="pad-number">02</span><strong>F</strong><span class="finger-name" data-i18n="middle">MIDDLE</span><svg viewBox="0 0 60 12" aria-hidden="true"><path d="M0 6h22l4-5 5 10 4-5h25"/></svg></button>
+          <button class="pad" data-lane="2" aria-label="Ring finger, lane 3, key J"><span class="pad-number">03</span><strong>J</strong><span class="finger-name" data-i18n="ring">RING</span><svg viewBox="0 0 60 12" aria-hidden="true"><path d="M0 6h22l4-5 5 10 4-5h25"/></svg></button>
+          <button class="pad" data-lane="3" aria-label="Pinky finger, lane 4, key K"><span class="pad-number">04</span><strong>K</strong><span class="finger-name" data-i18n="pinky">PINKY</span><svg viewBox="0 0 60 12" aria-hidden="true"><path d="M0 6h22l4-5 5 10 4-5h25"/></svg></button>
+        </div>
+        <div class="transport-strip"><span id="elapsed">00:00</span><div class="progress-track"><div id="song-progress"></div></div><span id="duration">01:12</span><button id="pause" class="text-button" disabled data-i18n="pause">Pause</button></div>
+      </section>
+
+      <aside class="controls" aria-label="Session setup">
+        <section class="control-section source-section">
+          <div class="control-title"><h2 data-i18n="signalSource">SIGNAL SOURCE</h2><span>01—03</span></div>
+          <div class="segmented sources" aria-label="Song source"><button data-source="builtin" aria-pressed="true" data-i18n="original">Original</button><button data-source="youtube" aria-pressed="false">YouTube</button><button data-source="local" aria-pressed="false" data-i18n="file">File</button></div>
+          <div id="builtin-config" class="source-config">
+            <div class="song-art" aria-hidden="true"><svg viewBox="0 0 280 70"><path class="art-lines" d="M0 35H280M0 25H280M0 45H280M0 15H280M0 55H280"/><path d="M0 35h54l8-7 7 15 8-8h17l7-26 8 52 8-26h18l9-12 8 24 8-12h22l7-32 8 64 8-32h55"/><circle cx="203" cy="35" r="30"/></svg><span>GNT / 001</span></div>
+            <div class="song-info"><h3>Nerve / 01</h3><span>120 BPM · 01:12</span></div>
+            <p class="small-copy" data-i18n="originalDescription">Original electronic study. Built from oscillators. Made for your fingers.</p>
+          </div>
+          <div id="youtube-config" class="source-config" hidden>
+            <label class="small-label" for="youtube-url" data-i18n="pasteLink">PASTE A YOUTUBE LINK</label>
+            <form id="youtube-form"><input id="youtube-url" type="text" inputmode="url" placeholder="youtube.com/watch?v=…" autocomplete="off" aria-label="YouTube link" required><button type="submit" class="outline" data-i18n="load">Load</button></form>
+            <div class="segmented chart-mode"><button data-chart-mode="grid" aria-pressed="true" data-i18n="tapGrid">Tap a grid</button><button data-chart-mode="record" aria-pressed="false" data-i18n="record">Record</button></div>
+            <p class="small-copy" id="youtube-instructions" data-i18n="ytGridHint">Play the video. Tap along: 8 beats to start, 16 or more to lock the tempo. We build the pattern; you play it.</p>
+            <button id="tap-tempo" class="tap-button" disabled><span data-i18n="tapBeat">TAP THE BEAT</span><b id="tap-count">0 / 8</b></button>
+            <div class="chart-actions"><button id="record-start" class="outline" disabled hidden data-i18n="recordStart">Start recording</button><button id="share-chart" class="text-button" disabled data-i18n="shareChart">Copy chart link ↗</button></div>
+          </div>
+          <div id="local-config" class="source-config" hidden>
+            <label class="file-drop"><span class="file-symbol">↥</span><strong data-i18n="chooseAudio">Choose audio</strong><span class="small-copy">MP3 / WAV / OGG / M4A</span><input id="audio-file" type="file" accept="audio/*"></label>
+            <p class="small-copy" data-i18n="localHint">Spectral onset analysis. Four frequency bands. Everything stays here.</p><p id="file-name" class="file-name"></p>
+          </div>
+        </section>
+
+        <section class="control-section">
+          <div class="control-title"><h2 data-i18n="inputMethod">INPUT METHOD</h2><span>04 CH</span></div>
+          <div class="segmented"><button data-input="keyboard" aria-pressed="true" data-i18n="keys">Keys</button><button data-input="touch" aria-pressed="false" data-i18n="touch">Touch</button><button data-input="hand" aria-pressed="false" data-i18n="hand">Hand ↗</button></div>
+          <p class="small-copy" id="input-hint" data-i18n="keyHint">D F J K. Press at the contact line. Keep pressing through long notes.</p>
+          <p class="privacy" id="privacy" hidden data-i18n="privacy">Video never leaves your device. Only the skeleton is drawn.</p>
+          <div class="cal-row"><span id="offset-label">OFFSET +0 MS</span><button class="text-button" id="calibrate" data-i18n="calibrate">Calibrate ↗</button></div>
+          <label class="offset-control"><span data-i18n="manualOffset">TIMING OFFSET</span><input id="offset" type="range" min="-250" max="350" value="0" step="5" aria-label="Timing offset in milliseconds"></label>
+          <p class="small-copy pipeline" id="pipeline" hidden></p>
+        </section>
+
+        <section class="control-section difficulty-section">
+          <div class="control-title"><h2 data-i18n="intensity">INTENSITY</h2><span>01—03</span></div>
+          <div class="difficulties"><button data-difficulty="drift" aria-pressed="false"><i>Ⅰ</i><span>Drift</span><small data-i18n="easy">EASY</small></button><button data-difficulty="pulse" aria-pressed="true"><i>Ⅱ</i><span>Pulse</span><small data-i18n="normal">NORMAL</small></button><button data-difficulty="surge" aria-pressed="false"><i>Ⅲ</i><span>Surge</span><small data-i18n="hard">HARD</small></button></div>
+        </section>
+        <div class="launch"><button class="primary start-button" id="start"><span data-i18n="start">Start session</span><span>↗</span></button><div class="launch-caption"><span data-i18n="headphones">HEADPHONES RECOMMENDED</span><button id="demo" class="text-button" data-i18n="watchDemo">Watch demo</button></div></div>
+      </aside>
+
+      <section class="youtube-dock" id="youtube-dock" hidden aria-label="Visible YouTube player">
+        <div class="player-frame"><div id="youtube-player"></div></div>
+        <div class="player-actions"><span data-i18n="officialPlayer">YOUTUBE / OFFICIAL PLAYER</span><button id="ad-gate" class="text-button" aria-pressed="false" data-i18n="adPause">Ad? Hold chart</button></div>
+        <p class="small-copy" data-i18n="adHint">If an ad appears, hold the chart. Resume when the song returns.</p>
+      </section>
+    </div>
+    <div class="status-line" role="status" aria-live="polite"><span class="status-dot"></span><span id="status" data-i18n="ready">Ready. A little coordination. A lot of noise.</span></div>
+
+    <section class="field-guide" id="field-guide" hidden>
+      <div class="guide-heading"><span class="eyebrow" data-i18n="protocol">THE PROTOCOL</span><h2 data-i18n="guideTitle">Small movements.<br>Big signal.</h2><button class="text-button" id="close-guide" data-i18n="close">Close ×</button></div>
+      <div class="guide-columns"><article><b>01 /</b><h3 data-i18n="guideInput">Make a connection</h3><p data-i18n="guideInputBody">Touch thumb to index, middle, ring or pinky to play a lane. Release to reset. Keep one hand in frame. Or use D F J K and the four touch pads.</p></article><article><b>02 /</b><h3 data-i18n="guideTime">Meet the line</h3><p data-i18n="guideTimeBody">Play when a note reaches the contact line. Hold long notes until the tail ends. Ten consecutive hits raise your multiplier, up to ×4. Esc pauses.</p></article><article><b>03 /</b><h3 data-i18n="guideRead">Read the trace</h3><p data-i18n="guideReadBody">Each hit sends a pulse down the signal. Each miss leaves a cross. Your final profile shows accuracy and mean timing for each finger. Negative is early. Positive is late.</p></article></div>
+      <p class="guide-footnote" data-i18n="guideLimits">YouTube patterns follow your beat grid, not detected audio. Live streams and songs over 12 minutes are unsupported. Ads cannot always be detected: use “Ad? Hold chart”. Camera timing includes an estimated pipeline delay unless frame capture timestamps are available. Nothing here makes a medical claim.</p>
+    </section>
+  </main>
+  <footer><span>GUANTE<span class="footer-divider">/</span><span data-i18n="footer">A STUDY IN HUMAN TIMING</span></span><span data-i18n="footerRight">FOUR FINGERS. NO PERFECTION REQUIRED.</span></footer>
+  <noscript>This instrument needs JavaScript. No account required.</noscript>
+  <script type="module" src="./js/app.mjs"></script>
+</body>
+</html>

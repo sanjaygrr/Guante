@@ -1,82 +1,49 @@
-# 🧤 Juegos de Coordinación con Guante 🎮
+# Guante
 
-Bienvenido a **Juegos de Coordinación con Guante**, una colección de juegos diseñados para ser utilizados con un guante especial que permite a las personas practicar movimientos de coordinación y mejorar su destreza manual.
+**A rhythm game you play with your bare hand.** Touch your thumb to a finger and that finger plays a note. A webcam is enough; a keyboard or a touch screen works too.
 
-## 📋 Tabla de Contenidos
+**[Play it in the browser](https://sanjaygrr.github.io/Guante/)** · nothing to install, no account
 
-- [Características](#características)
-- [Instalación](#instalación)
-- [Uso](#uso)
-- [Controles](#controles)
-- [Contribuir](#contribuir)
-- [Licencia](#licencia)
+![Four lanes of notes running between two ridges drawn from the sound of the song](docs/preview.jpg)
 
-## ✨ Características
+## Play
 
-- 🧩 Juegos de coordinación para mejorar la destreza manual.
-- 🌈 Colores y líneas visuales mejoradas para facilitar la interacción.
-- ⚙️ Menú de configuración para seleccionar entre diferentes modalidades de juego y controles.
-- 📊 Sistema de puntuación para rastrear el progreso del usuario.
+| | Lane 1 | Lane 2 | Lane 3 | Lane 4 |
+|---|---|---|---|---|
+| **Hand** (thumb to…) | index | middle | ring | pinky |
+| **Keyboard** | D | F | J | K |
+| **Touch** | pad 1 | pad 2 | pad 3 | pad 4 |
 
-## 🛠 Instalación
+Hit each note as it reaches the line and hold the long ones. Ten hits in a row raise the multiplier, up to ×4. `Esc` pauses. At the end you get accuracy and average timing for each finger.
 
-Sigue estos pasos para instalar y ejecutar los juegos en tu máquina local.
+**Pick the music**
 
-### Clonar el Repositorio
+- **Nerve / 01**, an original track the browser synthesizes on the spot.
+- **YouTube.** Paste a link, play the video and tap along with the beat: 8 taps to start, 16 or more to lock the tempo. The game builds the notes on that grid. You can also record your own pattern and share it as a link.
+- **Your own audio file.** It is analysed in the browser and never uploaded.
 
-```bash
-git clone https://github.com/tu_usuario/juego_coordinacion_guante.git
-cd juego_coordinacion_guante
-```
-### Crear y Activar el Entorno Virtual
+## How it works
 
-```bash
-python3 -m venv venv
-source venv/bin/activate
-```
-### Instalar Dependencias
+- **Hand.** [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) finds 21 points on the hand. The gap between thumb and fingertip is divided by the size of the palm, so distance to the camera does not matter. Separate thresholds for closing and opening stop one pinch from counting twice. Video never leaves the device.
+- **Tempo.** YouTube does not expose its audio, so the tempo comes from your taps: a least-squares line through all of them, rounded to a whole BPM only when the taps cannot rule it out.
+- **Audio files.** Note onsets are peaks in spectral flux; the strongest of four frequency bands picks the lane.
+- **The ridges** are the spectrum of whatever is playing, one row per instant. With YouTube they react to your hits instead.
+- **Timing.** Notes follow the clock of the song, not the clock of the screen, so a dropped frame does not shift them.
+
+Plain JavaScript modules and [three.js](https://threejs.org), no build step.
 
 ```bash
-pip install -r requirements.txt
-```
-## 🚀 Uso
-
-Para iniciar los juegos, asegúrate de estar en el directorio `src` y ejecuta el script `main.py`:
-
-```bash
-cd src
-python3 main.py
+python3 -m http.server -d docs 8000    # then open http://localhost:8000
+node --test tests/*.test.mjs
 ```
 
-## 🎮 Controles
+## Limits
 
-### Controles de Flechas
+- The camera adds delay. Run **Calibrate** before playing with your hand.
+- YouTube patterns follow a steady beat. A song that changes tempo will drift: use **Record** for those.
+- Ads cannot always be detected; there is a button to hold the notes while one plays.
+- It is a game. Its timing numbers are not a medical measurement.
 
-- ⬅️ Izquierda
-- ➡️ Derecha
-- ⬆️ Arriba
-- ⬇️ Abajo
-- ⏹ Acción: Espacio
+## Where it comes from
 
-### Controles WASD
-
-- 🅰️ A: Izquierda
-- 🅳 D: Derecha
-- 🅦 W: Arriba
-- 🅢 S: Abajo
-- ⏹ Acción: Espacio
-
-## 🤝 Contribuir
-
-¡Las contribuciones son bienvenidas! Si tienes alguna mejora o corrección, sigue estos pasos:
-
-1. Haz un fork del proyecto.
-2. Crea una nueva rama (`git checkout -b feature/nueva-caracteristica`).
-3. Haz commit de tus cambios (`git commit -am 'Añadir nueva característica'`).
-4. Haz push a la rama (`git push origin feature/nueva-caracteristica`).
-5. Abre un Pull Request.
-
-## 📄 Licencia
-
-Este proyecto está bajo la Licencia MIT. Consulta el archivo `LICENSE` para más detalles.
-
+It started in 2024 as a pygame prototype meant for a glove, still in [`src/`](src).
