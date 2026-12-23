@@ -46,4 +46,4 @@ node --test tests/*.test.mjs
 
 ## Where it comes from
 
-It started in 2024 as a pygame prototype meant for a glove, still in [`src/`](src).
+It started in 2024 as a pygame prototype meant for a glove, still in [`src/`](src). It ships without music: put your own `.ogg` files in `assets/` to run it.
