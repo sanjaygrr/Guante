@@ -1,5 +1,5 @@
 import { Pinch, pinchDistances, measureReach } from '../core/pinch.mjs';
-import { assignHands, fingerMask, laneForFinger, logicalSide, requiredHands } from '../core/setup.mjs';
+import { assignHands, fingerMask, laneForFinger, logicalSide, palmVisible, requiredHands } from '../core/setup.mjs';
 import { median } from '../core/tempo.mjs';
 
 // Lazy import: this entire module is requested only after choosing Hand.
@@ -147,7 +147,7 @@ export class HandInput {
       if (ratios && this.calibrating) this.samples.push({ t: (after - this.calStart) / 1000, stamp: after, side: logical, ratios });
       seen[logical] = ratios;
       this.emit(hand?.side || logical, ratios, after);
-      if (hand) shown.push({ points: hand.points, side: logical });
+      if (hand) shown.push({ points: hand.points, side: logical, real: hand.side, palm: palmVisible(hand.points, hand.side) });
     } else {
       const bySide = { left: null, right: null };
       for (const hand of detected) if (!bySide[hand.side]) bySide[hand.side] = hand;
@@ -157,7 +157,7 @@ export class HandInput {
         if (ratios && this.calibrating) this.samples.push({ t: (after - this.calStart) / 1000, stamp: after, side, ratios });
         seen[side] = ratios;
         this.emit(side, ratios, after);
-        if (hand) shown.push({ points: hand.points, side });
+        if (hand) shown.push({ points: hand.points, side, real: side, palm: palmVisible(hand.points, side) });
       }
     }
     if (shown.length) {

@@ -52,23 +52,23 @@ export function channelInfo(id) {
   return { id, hand: id < 4 ? 'left' : 'right', finger: FINGER_BY_CHANNEL[id] };
 }
 
-// MediaPipe labels a hand as if the camera image were mirrored.
-// This game sends the raw frame, so Left and Right are swapped.
-export function swapHandLabel(label) {
-  const name = String(label || '').toLowerCase();
-  if (name === 'left') return 'Right';
-  if (name === 'right') return 'Left';
-  return label;
-}
-
+// The label is the player's real hand: checked on photos of known hands, both as taken and
+// flipped, with the raw camera frame this game sends. Only the picture on screen is mirrored.
 export function assignHands(hands) {
-  const sides = hands.map(hand => String(swapHandLabel(hand.label)).toLowerCase() === 'left' ? 'left' : 'right');
+  const sides = hands.map(hand => String(hand.label).toLowerCase() === 'left' ? 'left' : 'right');
   if (hands.length === 2 && sides[0] === sides[1]) {
     const firstIsLeft = hands[0].x >= hands[1].x;
     sides[0] = firstIsLeft ? 'left' : 'right';
     sides[1] = firstIsLeft ? 'right' : 'left';
   }
   return sides;
+}
+
+// Whether the palm faces the camera, from the turn wrist -> index -> pinky in the raw frame.
+export function palmVisible(points, side) {
+  const [wrist, index, pinky] = [points[0], points[5], points[17]];
+  const turn = (index.x - wrist.x) * (pinky.y - wrist.y) - (index.y - wrist.y) * (pinky.x - wrist.x);
+  return side === 'left' ? turn > 0 : turn < 0;
 }
 
 // One configured hand accepts whichever physical hand is in frame.
