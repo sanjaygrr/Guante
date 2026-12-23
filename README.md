@@ -2,7 +2,7 @@
 
 **A rhythm game you play with your bare hands.** Touch your thumb to a finger and that finger plays a note. Use one finger, one hand or both: the game adapts to the movement you have. A webcam is enough; a keyboard or a touch screen works too.
 
-**[Play it in the browser](https://sanjaygrr.github.io/Guante/)** · nothing to install, no account
+**[Play it in the browser](https://guante-production.up.railway.app)** · nothing to install, no account
 
 ![Four lanes of notes running between two ridges drawn from the sound of the song](docs/preview.jpg)
 
