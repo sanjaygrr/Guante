@@ -2,8 +2,23 @@ export const SONG = { title: 'Nerve / 01', artist: 'GUANTE ORIGINAL', bpm: 120, 
 let rendered;
 const hz = midi => 440 * 2 ** ((midi - 69) / 12);
 
+// The track ships as a file: rendering it takes a computer 8 seconds, and a phone far longer.
+// The code below is the score it came from, and the fallback if the file cannot be read.
 export function synthesize() {
-  return rendered ||= render();
+  return rendered ||= recorded().catch(render).catch(error => { rendered = null; throw error; });
+}
+
+const FIRST_SOUND = .0071;
+async function recorded() {
+  const response = await fetch(new URL('../../audio/nerve-01.m4a', import.meta.url));
+  if (!response.ok) throw new Error('song');
+  const ctx = new OfflineAudioContext(2, 44100, 44100), buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+  // Some browsers keep the silence that AAC adds at the start, which would shift every note.
+  const extra = Math.round((buffer.getChannelData(0).findIndex(x => Math.abs(x) > .1) / buffer.sampleRate - FIRST_SOUND) * buffer.sampleRate);
+  if (extra < buffer.sampleRate * .008) return buffer;
+  const trimmed = ctx.createBuffer(2, buffer.length - extra, buffer.sampleRate);
+  for (let c = 0; c < 2; c++) trimmed.copyToChannel(buffer.getChannelData(c).subarray(extra), c);
+  return trimmed;
 }
 
 async function render() {

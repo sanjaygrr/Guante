@@ -12,8 +12,30 @@ function labelOf(result, index) {
   return category?.categoryName || category?.displayName || '';
 }
 
+// The model is one download for the whole visit, and it can start before the camera does.
+let model;
+export function loadModel(onProgress = () => {}) {
+  model ||= { listeners: new Set(), share: 0, promise: null };
+  model.listeners.add(onProgress); onProgress(model.share);
+  model.promise ||= (async () => {
+    const [response] = await Promise.all([fetch(MODEL), import(`${CDN}/vision_bundle.mjs`)]);
+    if (!response.ok) throw new Error('HAND_LOAD');
+    const size = Number(response.headers.get('content-length')) || 7819105, reader = response.body.getReader(), parts = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      parts.push(value); got += value.length; model.share = Math.min(1, got / size); model.listeners.forEach(tell => tell(model.share));
+    }
+    const bytes = new Uint8Array(got); let at = 0;
+    for (const part of parts) { bytes.set(part, at); at += part.length; }
+    return bytes;
+  })().catch(error => { model = null; throw error; });
+  return model.promise;
+}
+
 export class HandInput {
-  constructor({ onInput, onFrame, onStatus, setup }) {
+  constructor({ onInput, onFrame, onStatus, onAnalysis, onProgress, setup }) {
+    this.onAnalysis = onAnalysis; this.onProgress = onProgress;
     this.onInput = onInput; this.onFrame = onFrame; this.onStatus = onStatus;
     this.channels = setup.channels.slice();
     this.reach = setup.reach;
@@ -22,25 +44,39 @@ export class HandInput {
     this.pinches = { left: new Pinch(setup.reach, setup.reach + .15), right: new Pinch(setup.reach, setup.reach + .15) };
     this.samples = []; this.latencies = []; this.active = false; this.lastSeen = 0;
   }
-  async start() {
+  async start({ stream, video } = {}) {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('CAMERA_UNAVAILABLE');
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } } });
+      this.stream = stream || await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } } });
     } catch (e) {
       throw new Error(e.name === 'NotAllowedError' ? 'CAMERA_DENIED' : e.name === 'NotFoundError' ? 'CAMERA_MISSING' : 'CAMERA_BUSY');
     }
     try {
-      const { HandLandmarker, FilesetResolver } = await import(`${CDN}/vision_bundle.mjs`);
-      const vision = await FilesetResolver.forVisionTasks(`${CDN}/wasm`);
-      const options = { baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numHands: this.numHands, minHandDetectionConfidence: .55, minTrackingConfidence: .55 };
-      try { this.landmarker = await HandLandmarker.createFromOptions(vision, options); }
-      catch { options.baseOptions.delegate = 'CPU'; this.landmarker = await HandLandmarker.createFromOptions(vision, options); }
-      this.video = document.createElement('video');
-      this.video.muted = true; this.video.playsInline = true; this.video.srcObject = this.stream;
-      await this.video.play();
+      // Phones can freeze a video that is not on the page, so the guided start hands over the one it shows.
+      this.video = video || document.createElement('video');
+      this.video.muted = true; this.video.playsInline = true;
+      if (this.video.srcObject !== this.stream) this.video.srcObject = this.stream;
+      const playing = this.video.play();
+      await loadModel(this.onProgress);
+      try { await this.build('GPU'); } catch { await this.build('CPU'); }
+      await playing;
       this.active = true; this.lastSeen = performance.now(); this.schedule();
     } catch (e) { this.stop(); throw new Error('HAND_LOAD'); }
   }
+  async build(delegate) {
+    const { HandLandmarker, FilesetResolver } = await import(`${CDN}/vision_bundle.mjs`);
+    const vision = await FilesetResolver.forVisionTasks(`${CDN}/wasm`);
+    const next = await HandLandmarker.createFromOptions(vision, { baseOptions: { modelAssetBuffer: (await loadModel()).slice(), delegate }, runningMode: 'VIDEO', numHands: this.numHands, minHandDetectionConfidence: .55, minTrackingConfidence: .55 });
+    const old = this.landmarker; this.landmarker = next; this.delegate = delegate; old?.close();
+  }
+  // Some phones accept the graphics chip and then see nothing, or fail midway.
+  async useCPU() {
+    if (this.delegate !== 'GPU' || this.switching) return;
+    this.switching = true;
+    try { await this.build('CPU'); } catch { this.onStatus('HAND_LOAD'); this.stop(); }
+    this.switching = false; this.schedule();
+  }
+  setFits(fits) { this.measured = fits ? { left: fits.left || [], right: fits.right || [] } : null; this.applyThresholds(); }
   async configure(setup, { reachChanged = false } = {}) {
     this.channels = setup.channels.slice();
     this.reach = setup.reach;
@@ -59,6 +95,7 @@ export class HandInput {
   }
   schedule() {
     if (!this.active) return;
+    if (this.video.cancelVideoFrameCallback) this.video.cancelVideoFrameCallback(this.frameId); else cancelAnimationFrame(this.frameId);
     if (this.video.requestVideoFrameCallback) this.frameId = this.video.requestVideoFrameCallback((now, meta) => this.frame(now, meta));
     else this.frameId = requestAnimationFrame(now => this.frame(now, {}));
   }
@@ -81,13 +118,13 @@ export class HandInput {
     }
   }
   frame(now, metadata) {
-    if (!this.active) return;
+    if (!this.active || this.switching) return;
     if (this.video.readyState < 2 || now - (this.lastInference || 0) < 38 || this.video.currentTime === this.lastVideoTime) { this.schedule(); return; }
     this.lastVideoTime = this.video.currentTime; this.lastInference = now;
     const before = performance.now();
     let result;
     try { result = this.landmarker.detectForVideo(this.video, before); }
-    catch { this.onStatus('HAND_LOAD'); this.stop(); return; }
+    catch { if (this.delegate === 'GPU') this.useCPU(); else { this.onStatus('HAND_LOAD'); this.stop(); } return; }
     const after = performance.now();
     // captureTime is optional. Without it, camera age is explicitly an estimate.
     const age = Number.isFinite(metadata.captureTime) ? after - metadata.captureTime : after - before + 1000 / 60;
@@ -102,12 +139,13 @@ export class HandInput {
     }
     const sides = assignHands(detected);
     detected.forEach((hand, i) => { hand.side = sides[i]; });
-    const shown = [];
+    const shown = [], seen = { left: null, right: null };
     if (this.numHands < 2) {
       const hand = detected[0] || null;
       const logical = logicalSide(this.channels, hand?.side || 'right');
       const ratios = hand ? this.scale(hand.points) : null;
       if (ratios && this.calibrating) this.samples.push({ t: (after - this.calStart) / 1000, stamp: after, side: logical, ratios });
+      seen[logical] = ratios;
       this.emit(hand?.side || logical, ratios, after);
       if (hand) shown.push({ points: hand.points, side: logical });
     } else {
@@ -117,6 +155,7 @@ export class HandInput {
         const hand = bySide[side];
         const ratios = hand ? this.scale(hand.points) : null;
         if (ratios && this.calibrating) this.samples.push({ t: (after - this.calStart) / 1000, stamp: after, side, ratios });
+        seen[side] = ratios;
         this.emit(side, ratios, after);
         if (hand) shown.push({ points: hand.points, side });
       }
@@ -127,6 +166,7 @@ export class HandInput {
       this.lost = false;
     } else if (after - this.lastSeen > 900 && !this.lost) { this.lost = true; this.onStatus('HAND_LOST'); }
     this.onFrame(shown);
+    this.onAnalysis?.({ hands: shown, ratios: seen, stamp: after, pipeline: median(this.latencies) });
     this.schedule();
   }
   calibrate() { this.samples = []; this.calibrating = true; this.calStart = performance.now(); }

@@ -15,7 +15,7 @@ export function fitThreshold(open, closed) {
   if (!Number.isFinite(open) || !Number.isFinite(closed)) return null;
   const span = open - closed;
   if (!(span > 0.12)) return null;
-  const on = Math.max(0.18, Math.min(1.2, closed + 0.35 * span));
+  const on = Math.max(0.18, closed + 0.35 * span);
   return { on, off: Math.max(on + 0.03, Math.min(on + 0.15, closed + 0.7 * span)) };
 }
 
@@ -62,9 +62,11 @@ export class Pinch {
       let closest = -1;
       let best = Infinity;
       for (let i = 0; i < distances.length; i++) {
-        if (!enabled[i] || !(distances[i] < this.limits[i].on) || !(distances[i] < best)) continue;
+        // Relative to each finger's own limit: a finger with a short reach must not lose to its neighbor.
+        const depth = distances[i] / this.limits[i].on;
+        if (!enabled[i] || !(depth < 1) || !(depth < best)) continue;
         closest = i;
-        best = distances[i];
+        best = depth;
       }
       if (closest !== -1) {
         this.active = closest;

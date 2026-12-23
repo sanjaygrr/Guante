@@ -2,6 +2,9 @@
 // left pinky, left ring, left middle, left index, right index, right middle, right ring, right pinky.
 const FINGER_BY_CHANNEL = ['pinky', 'ring', 'middle', 'index', 'index', 'middle', 'ring', 'pinky'];
 
+// Told apart with any common kind of color blindness, and all readable under black text.
+export const FINGER_COLOR = { index: '#FF5A36', middle: '#FFC533', ring: '#35C48D', pinky: '#5AA9FF' };
+
 export const DEFAULT_SETUP = {
   channels: [false, false, false, false, true, true, true, true],
   anyFinger: false,
