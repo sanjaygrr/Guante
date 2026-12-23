@@ -7,6 +7,8 @@ import { detectOnsets } from '../docs/js/core/onset.mjs';
 import { Pinch, pinchDistances } from '../docs/js/core/pinch.mjs';
 import { Score } from '../docs/js/core/scoring.mjs';
 import { estimateTempo, latencyOffset } from '../docs/js/core/tempo.mjs';
+import { captureLatency } from '../docs/js/core/capture.mjs';
+import { OnsetStream } from '../docs/js/core/onset.mjs';
 
 const ID = 'aqz-KE-bpKQ';
 const near = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} is not within ${tol} of ${b}`);
@@ -62,6 +64,18 @@ test('onsets: finds synthetic hits and assigns the right frequency band', () => 
   assert.ok(chartFromOnsets(found, 'pulse', 8).length >= 9);
 });
 test('onsets: silence stays silent', () => assert.equal(detectOnsets(new Float32Array(22050 * 3), 22050).length, 0));
+test('onsets: streaming chunks agree with one-shot analysis', () => {
+  const sr=22050, samples=new Float32Array(sr*4);
+  for(let t=1;t<3.5;t+=.5) samples[Math.round(t*sr)]=1;
+  const expected=detectOnsets(samples,sr), stream=new OnsetStream(sr), got=[];
+  for(let at=0;at<samples.length;) { const n=137+(at%997); got.push(...stream.push(samples.subarray(at,at+n))); at+=n; }
+  got.push(...stream.finish()); assert.deepEqual(got,expected);
+});
+test('capture latency: finds the median of captured click arrivals', () => {
+  const sr=1000, x=new Float32Array(2000), clicks=[10.2,10.5,10.8];
+  [260,565,870].forEach(i=>x[i]=.8); near(captureLatency(x,sr,10,clicks),.065,.003);
+  assert.equal(captureLatency(x.subarray(0,10),sr,10,clicks),null);
+});
 test('score: windows, combo, multiplier', () => {
   const s = new Score(Array.from({ length: 12 }, (_, i) => ({ time: i + 1, lane: 0, duration: 0 })));
   assert.equal(s.hit(0, 1.03).kind, 'perfect');
@@ -101,6 +115,8 @@ test('codec: links, round trip, hostile input', () => {
   assert.throws(() => decodeChart('#chart=%%%'));
   assert.throws(() => validateChart({ ...chart, notes: [[1000, 9, 0]] }));
   assert.throws(() => validateChart({ ...chart, id: '<script>' }));
+  assert.doesNotThrow(() => validateChart({ ...chart, auto:true, heard:30 }));
+  assert.throws(() => validateChart({ ...chart, auto:'yes' }));
 });
 test('clock: interpolates, smooths drift, reports seeks, never runs away', () => {
   const c = new MediaClock(); c.sample(10, 0, true);

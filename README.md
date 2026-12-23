@@ -23,15 +23,15 @@ Hit each note as it reaches the line and hold the long ones. Ten hits in a row r
 **Pick the music**
 
 - **Nerve / 01**, an original track the browser synthesizes on the spot.
-- **YouTube.** Paste a link, play the video and tap along with the beat: 8 taps to start, 16 or more to lock the tempo. The game builds the notes on that grid. You can also record your own pattern and share it as a link.
+- **YouTube.** Paste a link and press **Start session**. The browser asks to share this tab with its audio. The game listens, finds the beat and starts dropping notes after about 12 seconds. When the song ends it keeps the hits it heard, and from then on the notes follow those hits. Where sharing is not available, **Tap a grid** (8 taps to start, 16 or more to lock the tempo) and **Record** still work. A pattern can be shared as a link.
 - **Your own audio file.** It is analysed in the browser and never uploaded.
 
 ## How it works
 
 - **Hand.** [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) finds 21 points on each hand in frame. The gap between thumb and fingertip is divided by the size of the palm, so distance to the camera does not matter. Separate thresholds for closing and opening stop one pinch from counting twice. Calibration measures how far each finger opens and closes and sets its threshold inside that range, so a finger does not have to reach the thumb. Fingers you turned off never trigger. With both hands on, each hand keeps its own pinch. Video never leaves the device.
-- **Tempo.** YouTube does not expose its audio, so the tempo comes from your taps: a least-squares line through all of them, rounded to a whole BPM only when the taps cannot rule it out.
+- **Tempo.** YouTube gives pages no audio, so the browser captures the sound of its own tab, with your permission. Three clicks before the song measure the capture delay. The beat comes from how the onsets repeat, and a straight line through them sets tempo and phase. The sound is analyzed in memory, never stored or uploaded. With **Tap a grid**, the line goes through your taps instead.
 - **Audio files.** Note onsets are peaks in spectral flux; with four lanes, the strongest of four frequency bands picks the lane, and with any other number the notes take turns.
-- **The ridges** are the spectrum of whatever is playing, one row per instant. With YouTube they react to your hits instead.
+- **The ridges** are the spectrum of whatever is playing, one row per instant. While listening to YouTube, they react to the captured tab audio.
 - **Timing.** Notes follow the clock of the song, not the clock of the screen, so a dropped frame does not shift them.
 
 Plain JavaScript modules and [three.js](https://threejs.org), no build step.
@@ -45,7 +45,8 @@ node --test tests/*.test.mjs
 
 - The camera adds delay. Run **Calibrate** before playing with your hand.
 - You can record your own pattern with up to four lanes.
-- YouTube patterns follow a steady beat. A song that changes tempo will drift: use **Record** for those.
+- Listening needs Chrome, Edge or Brave on a computer. Safari, Firefox and phones use **Tap a grid** or **Record** instead.
+- During the first listen the notes follow a steady beat, so soft songs without drums may get few notes or none until the replay.
 - Ads cannot always be detected; there is a button to hold the notes while one plays.
 - It is a game. Its timing numbers are not a medical measurement.
 

@@ -19,7 +19,11 @@ export function validateChart(value) {
   if (value.mode === 'grid') {
     if (!Number.isFinite(value.bpm) || value.bpm < 40 || value.bpm > 240 || !Number.isFinite(value.phase) || value.phase < 0 || value.phase > value.duration) throw new Error('Invalid beat grid');
   } else {
+    if (value.auto !== undefined && typeof value.auto !== 'boolean') throw new Error('Invalid auto chart');
+    if (value.bpm !== undefined && !(value.bpm >= 40 && value.bpm <= 240)) throw new Error('Invalid tempo');
+    if (value.heard !== undefined && (!Number.isFinite(value.heard) || value.heard < 0 || value.heard > value.duration)) throw new Error('Invalid heard duration');
     if (!Array.isArray(value.notes) || value.notes.length > 10000) throw new Error('Invalid note count');
+    if (value.power !== undefined && (!Array.isArray(value.power) || value.power.length !== value.notes.length || !value.power.every(p => Number.isInteger(p) && p >= 0 && p <= 99))) throw new Error('Invalid note strength');
     let last = -1;
     for (const n of value.notes) {
       if (!Array.isArray(n) || n.length !== 3 || !n.every(Number.isFinite) || n[0] < last || n[0] < 0 || n[0] > value.duration * 1000 || !Number.isInteger(n[1]) || n[1] < 0 || n[1] > 3 || n[2] < 0 || n[2] > 30000 || n[0] + n[2] > value.duration * 1000 + 1) throw new Error('Invalid note');

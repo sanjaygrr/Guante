@@ -16,7 +16,7 @@ function loadAPI() {
 export class YouTubeTransport {
   constructor(id, notify) {
     this.id = id; this.notify = notify; this.clock = new MediaClock(); this.kind = 'youtube';
-    this.playing = false; this.duration = 0; this.lastRaw = 0; this.lastAdvance = performance.now();
+    this.playing = false; this.duration = 0; this.rate = 1; this.lastRaw = 0; this.lastAdvance = performance.now();
     this.manualGate = false; this.stable = 0; this.destroyed = false;
   }
   async mount(element) {
@@ -52,7 +52,7 @@ export class YouTubeTransport {
     const duration = this.player.getDuration() || 0;
     const id = this.player.getVideoData?.().video_id;
     if (duration > 0 && (!id || id === this.id)) this.duration = duration;
-    const rate = this.player.getPlaybackRate() || 1;
+    const rate = this.rate = this.player.getPlaybackRate() || 1;
     const advanced = raw > this.lastRaw + .015;
     if (advanced) { this.lastAdvance = now; this.stable++; }
     const stalled = now - this.lastAdvance > 650;
@@ -78,6 +78,8 @@ export class YouTubeTransport {
     this.manualGate = active; this.playing = false; this.clock.freeze(performance.now()); this.stable = 0;
     if (!active) { const time = this.player.getCurrentTime(); this.clock.reset(time, performance.now()); this.notify('seek', time); }
   }
+  get level() { return (this.player?.getVolume?.() ?? 100) / 100; }
+  unmute() { this.player?.unMute?.(); }
   volume(value) { this.player?.setVolume(value * 100); }
   destroy() { this.destroyed = true; clearInterval(this.interval); this.player?.destroy(); }
 }
