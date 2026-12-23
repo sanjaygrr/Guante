@@ -20,9 +20,29 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon.png">
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+  <link rel="modulepreload" href="./js/app.mjs">
+  <link rel="modulepreload" href="./js/core/chart.mjs">
+  <link rel="modulepreload" href="./js/core/scoring.mjs">
+  <link rel="modulepreload" href="./js/core/tempo.mjs">
+  <link rel="modulepreload" href="./js/core/beat.mjs">
+  <link rel="modulepreload" href="./js/core/capture.mjs">
+  <link rel="modulepreload" href="./js/core/codec.mjs">
+  <link rel="modulepreload" href="./js/core/setup.mjs">
+  <link rel="modulepreload" href="./js/audio/engine.mjs">
+  <link rel="modulepreload" href="./js/audio/synth.mjs">
+  <link rel="modulepreload" href="./js/i18n.mjs">
+  <link rel="modulepreload" href="./js/view/results.mjs">
+  <link rel="modulepreload" href="./js/ui/guide.mjs">
+  <link rel="modulepreload" href="./js/core/check.mjs">
+  <link rel="modulepreload" href="./js/core/people.mjs">
+  <link rel="modulepreload" href="./js/ui/texts.mjs">
+  <link rel="modulepreload" href="./js/ui/dom.mjs">
+  <link rel="modulepreload" href="./js/ui/hand-picture.mjs">
+  <link rel="modulepreload" href="./js/ui/camera-view.mjs">
+  <link rel="modulepreload" href="./js/core/pinch.mjs">
 </head>
 <body class="guided">
-  <div id="guide"></div>
+  <div id="guide"><p class="g-brand">guante</p><p>Cargando…</p></div>
   <header class="masthead">
     <a class="wordmark" href="./" aria-label="Guante home">guante<span class="brand-mark" aria-hidden="true">↗</span></a>
     <div class="edition"><span class="live-dot"></span><span data-i18n="instrument">HUMAN INPUT / RHYTHM INSTRUMENT</span></div>
