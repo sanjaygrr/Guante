@@ -28,39 +28,53 @@ export function spectrum(samples, offset, size = 1024) {
   return Float64Array.from(re.subarray(0, size / 2), (x, i) => Math.log1p(Math.hypot(x, im[i])));
 }
 
-export function detectOnsets(samples, sampleRate, progress = () => {}) {
-  const size = 1024, hop = 256;
-  const frames = [];
-  let prev = new Float64Array(size / 2);
-  for (let offset = 0; offset + size <= samples.length; offset += hop) {
-    const spec = spectrum(samples, offset, size);
+export class OnsetStream {
+  constructor(sampleRate) { this.sampleRate = sampleRate; this.size = 1024; this.hop = 256; this.rest = new Float32Array(); this.offset = 0; this.prev = new Float64Array(512); this.frames = []; this.last = -Infinity; }
+  frame(samples, offset) {
+    const spec = spectrum(samples, offset, this.size);
     const bands = [0, 0, 0, 0];
     const counts = [0, 0, 0, 0];
     for (let bin = 1; bin < spec.length; bin++) {
-      const hz = bin * sampleRate / size;
+      const hz = bin * this.sampleRate / this.size;
       const band = hz < 180 ? 0 : hz < 650 ? 1 : hz < 2200 ? 2 : 3;
-      bands[band] += Math.max(0, spec[bin] - prev[bin]);
+      bands[band] += Math.max(0, spec[bin] - this.prev[bin]);
       counts[band]++;
     }
     // Average in each band prevents the wide treble band winning by bin count.
     for (let b = 0; b < 4; b++) bands[b] /= counts[b] || 1;
-    frames.push({ time: (offset + size / 2) / sampleRate, bands, flux: bands.reduce((s, x) => s + x, 0) });
-    prev = spec;
-    if (frames.length % 256 === 0) progress(offset / samples.length);
+    this.frames.push({ time: (this.offset + offset + this.size / 2) / this.sampleRate, bands, flux: bands.reduce((s, x) => s + x, 0) });
+    this.prev = spec;
   }
-  const onsets = [];
-  let last = -Infinity;
-  for (let i = 2; i < frames.length - 2; i++) {
-    const f = frames[i];
-    const neighborhood = frames.slice(Math.max(0, i - 24), Math.min(frames.length, i + 25)).map(f => f.flux);
+  take(final = false) {
+    const out = [];
+    // Keep 24 frames on either side: this is the exact neighbourhood used below,
+    // while making the live analyser's memory independent of song length.
+    while (this.frames.length >= (final ? 27 : 49)) {
+      const i = 24, f = this.frames[i];
+      const neighborhood = this.frames.slice(0, Math.min(this.frames.length, 49)).map(x => x.flux);
     const baseline = median(neighborhood);
     const mad = median(neighborhood.map(x => Math.abs(x - baseline)));
     const threshold = baseline + Math.max(.018, mad * 2.5);
-    if (f.flux > threshold && f.flux >= frames[i - 1].flux && f.flux > frames[i + 1].flux && f.time - last >= .085) {
-      onsets.push({ time: f.time, lane: f.bands.indexOf(Math.max(...f.bands)), strength: f.flux });
-      last = f.time;
+      if (f.flux > threshold && f.flux >= this.frames[i - 1].flux && f.flux > this.frames[i + 1].flux && f.time - this.last >= .085) {
+        out.push({ time: f.time, lane: f.bands.indexOf(Math.max(...f.bands)), strength: f.flux }); this.last = f.time;
+      }
+      this.frames.shift();
     }
+    return out;
   }
-  progress(1);
-  return onsets;
+  push(samples) {
+    const joined = new Float32Array(this.rest.length + samples.length); joined.set(this.rest); joined.set(samples, this.rest.length);
+    const out = [];
+    let at = 0;
+    while (at + this.size <= joined.length) { this.frame(joined, at); at += this.hop; out.push(...this.take()); }
+    this.offset += at; this.rest = joined.slice(at);
+    return out;
+  }
+  finish() { return this.take(true); }
+}
+
+export function detectOnsets(samples, sampleRate, progress = () => {}) {
+  const stream = new OnsetStream(sampleRate), chunk = 16384, onsets = [];
+  for (let at = 0; at < samples.length; at += chunk) { onsets.push(...stream.push(samples.subarray(at, at + chunk))); progress(Math.min(1, at / samples.length)); }
+  onsets.push(...stream.finish()); progress(1); return onsets;
 }

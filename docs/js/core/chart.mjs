@@ -38,18 +38,28 @@ export function generateChart({ bpm = 120, phase = 0, duration = 72, start = 4, 
   return notes;
 }
 
-export function chartFromOnsets(onsets, difficulty = 'pulse', end = Infinity, lanes = 4) {
+export function chartFromOnsets(onsets, difficulty = 'pulse', end = Infinity, lanes = 4, { strongest = false } = {}) {
   if (!DIFFICULTIES[difficulty]) throw new Error('Invalid difficulty');
   if (!Number.isInteger(lanes) || lanes < 1 || lanes > 8) throw new Error('Invalid lane count');
   const spacing = DIFFICULTIES[difficulty].spacing;
-  const notes = [];
-  let last = -Infinity;
-  for (const onset of onsets) {
-    if (onset.time < 1.5 || onset.time >= end - .25 || onset.time - last < spacing) continue;
-    // Four lanes keep the original band. Any other count is spread across the lanes in use.
-    const lane = lanes === 4 ? onset.lane : notes.length % lanes;
+  const usable = onsets.filter(o => o.time >= 1.5 && o.time < end - .25);
+  const notes = [], kept = [];
+  // In time order the first hit wins; by strength the accents of the song win.
+  for (const onset of strongest ? [...usable].sort((a, b) => b.strength - a.strength || a.time - b.time) : usable) {
+    const at = kept.findLastIndex(o => o.time <= onset.time);
+    if (at >= 0 && onset.time - kept[at].time < spacing || kept[at + 1]?.time - onset.time < spacing) continue;
+    kept.splice(at + 1, 0, onset);
+  }
+  // Four lanes keep the original band. Any other count is spread across the lanes in use.
+  // By strength, a finger that just played passes the note to the one that has rested longest.
+  const rested = [0, 1, 2, 3];
+  for (const onset of kept) {
+    let lane = lanes === 4 ? onset.lane : notes.length % lanes;
+    if (strongest && lanes === 4) {
+      if (rested.indexOf(lane) > 1) lane = rested[0];
+      rested.push(...rested.splice(rested.indexOf(lane), 1));
+    }
     notes.push({ time: onset.time, lane, duration: 0 });
-    last = onset.time;
   }
   return notes;
 }

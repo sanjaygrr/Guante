@@ -92,9 +92,9 @@
           <div id="youtube-config" class="source-config" hidden>
             <label class="small-label" for="youtube-url" data-i18n="pasteLink">PASTE A YOUTUBE LINK</label>
             <form id="youtube-form"><input id="youtube-url" type="text" inputmode="url" placeholder="youtube.com/watch?v=…" autocomplete="off" aria-label="YouTube link" required><button type="submit" class="outline" data-i18n="load">Load</button></form>
-            <div class="segmented chart-mode"><button data-chart-mode="grid" aria-pressed="true" data-i18n="tapGrid">Tap a grid</button><button data-chart-mode="record" aria-pressed="false" data-i18n="record">Record</button></div>
+            <div class="segmented chart-mode"><button data-chart-mode="listen" aria-pressed="true" data-i18n="listen">Listen</button><button data-chart-mode="grid" aria-pressed="false" data-i18n="tapGrid">Tap a grid</button><button data-chart-mode="record" aria-pressed="false" data-i18n="record">Record</button></div>
             <p class="small-copy" id="youtube-instructions" data-i18n="ytGridHint">Play the video. Tap along: 8 beats to start, 16 or more to lock the tempo. We build the pattern; you play it.</p>
-            <button id="tap-tempo" class="tap-button" disabled><span data-i18n="tapBeat">TAP THE BEAT</span><b id="tap-count">0 / 8</b></button>
+            <button id="listen-start" class="outline" style="margin-top:12px" disabled data-i18n="listenStart">Listen to the song</button><button id="tap-tempo" class="tap-button" disabled><span data-i18n="tapBeat">TAP THE BEAT</span><b id="tap-count">0 / 8</b></button>
             <div class="chart-actions"><button id="record-start" class="outline" disabled hidden data-i18n="recordStart">Start recording</button><button id="share-chart" class="text-button" disabled data-i18n="shareChart">Copy chart link ↗</button></div>
           </div>
           <div id="local-config" class="source-config" hidden>

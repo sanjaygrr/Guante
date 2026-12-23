@@ -1,6 +1,8 @@
 import { generateChart, chartFromOnsets, DIFFICULTIES } from './core/chart.mjs';
 import { Score } from './core/scoring.mjs';
 import { estimateTempo, latencyOffset } from './core/tempo.mjs';
+import { estimateBeat } from './core/beat.mjs';
+import { SongMap, thinOnsets } from './core/capture.mjs';
 import { videoId, encodeChart, decodeChart, validateChart, packNotes, unpackNotes } from './core/codec.mjs';
 import { activeChannels, channelInfo, fingerMask, KEY_LABEL, LANE_KEYS, PRESETS, requiredHands, validateSetup } from './core/setup.mjs';
 import { audioContext, AudioTransport, localAudio, click } from './audio/engine.mjs';
@@ -10,7 +12,7 @@ import { renderResults } from './view/results.mjs';
 
 const $=selector=>document.querySelector(selector);
 const $$=selector=>[...document.querySelectorAll(selector)];
-const state={phase:'idle',source:'builtin',input:'keyboard',difficulty:'pulse',transport:null,chart:[],scorer:null,auto:false,busy:false,offset:0,offsets:{keyboard:0,touch:0,hand:0},taps:[],grid:null,saved:null,recorded:[],chartMode:'grid',summary:null,hand:null,calibration:null,local:null,view:null,setup:null};
+const state={phase:'idle',source:'builtin',input:'keyboard',difficulty:'pulse',transport:null,chart:[],scorer:null,auto:false,busy:false,offset:0,offsets:{keyboard:0,touch:0,hand:0},taps:[],grid:null,saved:null,recorded:[],chartMode:'listen',summary:null,hand:null,calibration:null,local:null,view:null,setup:null,listen:null};
 state.setup=validateSetup(read('guante:setup'));
 const pressed=new Map();
 let lastStatus=['ready',{},false],feedbackUntil=0,renderAt=0,lastTime=0,sharedChart=null;
@@ -52,13 +54,14 @@ function refreshControls(){
   $('#mode-label').textContent=t(state.input==='hand'?'handMode':state.input==='touch'?'touchMode':'keyboard');
   $('#privacy').hidden=state.input!=='hand';
   $('#offset-label').textContent=t('offset',{n:`${state.offset>=0?'+':''}${state.offset}`});$('#offset').value=state.offset;
-  $('#youtube-instructions').textContent=t(state.chartMode==='grid'?'ytGridHint':'recordHint');
+  $('#youtube-instructions').textContent=t(state.chartMode==='listen'?'listenHint':state.chartMode==='grid'?'ytGridHint':'recordHint');
+  $('#listen-start').hidden=state.chartMode!=='listen';$('#listen-start').disabled=!yt||state.busy||Boolean(state.listen)||active||Boolean(state.calibration);
   $('#record-start').hidden=state.chartMode!=='record';$('#tap-tempo').hidden=state.chartMode!=='grid';
-  $('#bpm-label').textContent=state.source==='local'?'SPECTRAL / 4 CH':`${Math.round(state.grid?.bpm||SONG.bpm)} BPM / 4:4`;
+  $('#bpm-label').textContent=state.source==='local'?'SPECTRAL / 4 CH':`${Math.round(state.grid?.bpm||state.saved?.bpm||SONG.bpm)} BPM / 4:4`;
   const tooMany=laneTotal()>4&&state.chartMode==='record';
   const recording=['recording','record-paused'].includes(state.phase);
   $('#record-start').disabled=!yt||state.busy||Boolean(state.calibration)||state.phase==='playing'||state.phase==='paused'||(tooMany&&!recording);
-  $('#youtube-instructions').textContent=t(tooMany?'recordLanes':state.chartMode==='grid'?'ytGridHint':'recordHint');
+  $('#youtube-instructions').textContent=t(tooMany?'recordLanes':state.chartMode==='listen'?'listenHint':state.chartMode==='grid'?'ytGridHint':'recordHint');
   $('#scene').setAttribute('aria-label',t('sceneLabel'));
   $('#raster').setAttribute('aria-label',t('rasterLabel'));
   $('#input-channels').textContent=String(laneTotal()).padStart(2,'0');
@@ -219,7 +222,12 @@ function input(lane,down,stamp=performance.now(),source='manual'){
   }
 }
 
-function stopTransport(){state.transport?.destroy();state.transport=null;$('#youtube-dock').hidden=true;$('#youtube-dock .player-frame').replaceChildren(Object.assign(document.createElement('div'),{id:'youtube-player'}));document.body.classList.remove('youtube');}
+function stopListening(message){
+  const listen=state.listen;if(!listen)return;
+  listen.worker?.terminate();listen.capture?.stop();state.listen=null;
+  if(message)status(message,{},true);
+}
+function stopTransport(){stopListening();state.transport?.destroy();state.transport=null;$('#youtube-dock').hidden=true;$('#youtube-dock .player-frame').replaceChildren(Object.assign(document.createElement('div'),{id:'youtube-player'}));document.body.classList.remove('youtube');}
 function switchSource(source){
   if(state.busy||['playing','paused','recording','record-paused'].includes(state.phase))return;
   releaseAll(false);stopTransport();state.source=source;state.phase='idle';state.saved=null;state.grid=null;state.taps=[];state.summary=null;state.scorer=null;state.chart=[];state.auto=false;
@@ -233,7 +241,10 @@ function chartForSource(start=0){
   const lanes=laneTotal();
   if(state.source==='builtin')return shapeNotes(generateChart({bpm:SONG.bpm,duration:SONG.duration,difficulty,start:4,lanes}));
   if(state.source==='local')return shapeNotes(chartFromOnsets(state.local.onsets,difficulty,state.local.buffer.duration,lanes));
-  if(state.saved?.mode==='record')return shapeNotes(unpackNotes(state.saved.notes),{remap:true});
+  if(state.saved?.mode==='record'){
+    if(state.saved.auto)return shapeNotes(chartFromOnsets(unpackNotes(state.saved.notes).map((n,i)=>({...n,strength:state.saved.power?.[i]??0})),difficulty,state.saved.duration,lanes,{strongest:true}));
+    return shapeNotes(unpackNotes(state.saved.notes),{remap:true});
+  }
   const grid=state.grid||state.saved;
   return shapeNotes(generateChart({bpm:grid.bpm,phase:grid.phase,duration:state.transport.duration||state.saved.duration,difficulty,start,lanes}));
 }
@@ -243,6 +254,7 @@ async function start(auto=false){
   if(state.phase==='paused'){await resume();return;}
   if(state.phase==='playing'){pause();return;}
   if(['recording','record-paused'].includes(state.phase))return;
+  if(state.source==='youtube'&&state.transport&&state.chartMode==='listen'&&!state.saved&&!state.grid){await startListening();return;}
   state.busy=true;refreshControls();
   try{
     // Resume in the initiating gesture, before network or synthesis awaits.
@@ -284,10 +296,92 @@ async function resume(){
   await state.transport?.play();activeUI();
 }
 function finish(){
+  if(state.listen){finishAutoListen();return;}
   if(state.phase==='recording'||state.phase==='record-paused'){finishRecording();return;}
   if(!state.scorer)return;
   releaseAll();state.transport?.pause();state.phase='results';state.summary=state.scorer.summary();
   renderResults(state.summary,state.auto,state.setup.channels);$('#results').hidden=false;$('#pause-sheet').hidden=true;$('#hud').hidden=true;$('#pause').disabled=true;$('#intro').hidden=true;document.body.classList.remove('playing');refreshControls();status('finished');
+}
+
+function refineListen(){
+  const listen=state.listen,transport=state.transport,now=transport.time;
+  if(listen.map.heard<10||now-listen.refined<5&&now>=listen.refined)return;
+  listen.refined=now;
+  // The last 40 seconds only, so the grid follows a song that drifts.
+  const onsets=listen.map.onsets(listen.onsets);
+  if(!onsets.length&&listen.map.heard>15){status('listenQuiet',{},true);return;}
+  const beat=estimateBeat(onsets.filter(o=>o.time>now-40));
+  if(!beat||beat.confidence<.2)return;
+  const first=!listen.beat;listen.beat=beat;state.grid=beat;
+  // Notes already in sight stay where they are; only later ones move.
+  const cutoff=now+3,keep=state.scorer.notes.filter(n=>n.time<cutoff);
+  const from=Math.max(cutoff,...keep.map(n=>n.time+n.duration+.12));
+  const next=shapeNotes(generateChart({...beat,duration:transport.duration,difficulty:state.difficulty,start:cutoff,lanes:laneTotal()}));
+  state.scorer.notes=[...keep,...next.filter(n=>n.time>=from).map((n,i)=>({...n,id:keep.length+i,status:'pending'}))];state.chart=state.scorer.notes;
+  $('#bpm-label').textContent=`${Math.round(beat.bpm)} BPM / 4:4`;
+  if(first)status('listenReady',{bpm:Math.round(beat.bpm)});
+}
+async function startListening(){
+  const transport=state.transport;
+  if(state.busy||state.listen)return;
+  if(!navigator.mediaDevices?.getDisplayMedia){status('listenUnavailable',{},true);return;}
+  if(transport?.kind!=='youtube'){status('needVideo',{},true);return;}
+  state.busy=true;refreshControls();
+  let stream;
+  try{
+    // First thing after the click: browsers refuse it later.
+    stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,suppressLocalAudioPlayback:false},preferCurrentTab:true,selfBrowserSurface:'include',surfaceSwitching:'exclude',systemAudio:'exclude'});
+    if(!stream.getAudioTracks().length)throw new Error('listenNoAudio');
+    const ctx=audioContext();await ctx.resume();await viewReady;
+    const {TabCapture}=await import('./audio/capture.mjs');
+    const listen={worker:new Worker(new URL('./audio/analysis-worker.mjs',import.meta.url),{type:'module'}),map:new SongMap(),onsets:[],latency:.06,beat:null,refined:0};
+    listen.worker.onmessage=({data})=>{if(data.error)status('ANALYSIS_FAILED',{},true);if(data.done)listen.done?.();for(const o of data.onsets||[])listen.onsets.push({...o,segment:data.segment});};
+    listen.capture=new TabCapture(stream,(samples,blockTime)=>{
+      if(listen.closing)return;
+      if(!transport.playing||transport.rate!==1){listen.map.close();return;}
+      const songTime=transport.time-(ctx.currentTime-blockTime)-listen.latency;
+      if(listen.map.add(songTime,samples.length/ctx.sampleRate))listen.worker.postMessage({type:'start',segment:listen.map.segments.length-1,sampleRate:ctx.sampleRate});
+      // A quiet video must give the same notes as a loud one.
+      const gain=1/Math.max(.05,transport.level);if(gain>1.01)for(let i=0;i<samples.length;i++)samples[i]*=gain;
+      listen.worker.postMessage({type:'chunk',samples},[samples.buffer]);
+    },()=>{if(state.listen===listen)finishAutoListen(true);});
+    await listen.capture.start();
+    transport.pause();transport.unmute();
+    if(!await knownDuration(transport))throw new Error('liveUnsupported');
+    if(transport.duration>720)throw new Error('SONG_LENGTH');
+    transport.pause();transport.seek(0);await new Promise(resolve=>setTimeout(resolve,400));
+    // A capture that has just opened can miss the first clicks: try again.
+    for(let attempt=0,found=null;attempt<3&&found===null;attempt++){
+      const cues=[.2,.5,.8].map(d=>ctx.currentTime+d);cues.forEach(at=>click(at));
+      found=await listen.capture.measure(cues);listen.latency=found??.06;listen.tries=attempt+1;listen.measured=found!==null;
+    }
+    if(state.transport!==transport)throw new Error('needVideo');
+    state.listen=listen;state.replay=false;state.chart=[];state.scorer=new Score([],state.difficulty,0,laneTotal());state.auto=false;state.summary=null;state.phase='playing';lastTime=0;
+    releaseAll(false);state.view.reset(transport.duration);activeUI();updateScore();$('#duration').textContent=timeLabel(transport.duration);
+    await transport.play();status('listenWait');
+    if(innerWidth<801)$('#stage').scrollIntoView({behavior:'instant',block:'start'});
+  }catch(error){
+    stream?.getTracks().forEach(track=>track.stop());stopListening();
+    if(error.name==='NotAllowedError')status('listenDenied',{},true);else report(error);
+  }finally{state.busy=false;refreshControls();}
+}
+async function finishAutoListen(stopped=false){
+  const listen=state.listen,transport=state.transport;if(!listen||listen.closing)return;
+  listen.closing=true;state.transport.pause();
+  // Wait for the last block still in the worker.
+  await new Promise(resolve=>{listen.done=resolve;listen.worker.postMessage({type:'finish'});setTimeout(resolve,1000);});
+  if(state.listen!==listen)return;
+  const duration=transport.duration,onsets=thinOnsets(listen.map.onsets(listen.onsets)).filter(o=>o.time<duration);
+  const enough=listen.map.heard>=20&&onsets.length>0,heard=Math.min(duration,listen.map.heard);
+  stopListening();
+  if(enough){
+    const top=Math.max(...onsets.map(o=>o.strength));
+    state.saved={v:1,id:transport.id,mode:'record',duration,heard,auto:true,notes:packNotes(onsets.map(o=>({time:o.time,lane:o.lane,duration:0}))),power:onsets.map(o=>Math.round(o.strength/top*99)),...(listen.beat?{bpm:Math.round(listen.beat.bpm)}:{})};
+    state.grid=null;saveChart();
+  }
+  state.replay=true;
+  if(state.scorer?.events.length)finish();else{releaseAll(false);state.phase='idle';idleUI();}
+  if(!enough)status('listenShort',{},true);else status(stopped?'listenStopped':heard<duration-10?'listenPartial':'listenSaved',{n:onsets.length});
 }
 
 async function chooseInput(mode){
@@ -350,7 +444,7 @@ async function loadYouTube(event){
     await transport.mount('youtube-player');
     const candidate=sharedChart?.id===id?sharedChart:read(`guante:chart:${id}`);
     if(candidate){
-      try{state.saved=validateChart(candidate);state.grid=candidate.mode==='grid'?candidate:null;state.replay=true;state.chartMode=candidate.mode;selected('[data-chart-mode]','chartMode',state.chartMode);status('savedLoaded');}
+      try{state.saved=validateChart(candidate);state.grid=candidate.mode==='grid'?candidate:null;state.replay=true;state.chartMode=candidate.auto?'listen':candidate.mode;selected('[data-chart-mode]','chartMode',state.chartMode);status('savedLoaded');}
       catch{status('loadedVideo');}
     }else status('loadedVideo');
   }catch(error){report(error);state.transport?.destroy();state.transport=null;}
@@ -458,6 +552,7 @@ function frame(now){
   requestAnimationFrame(frame);calibrationFrame(now);
   const transport=state.transport,time=transport?.time||0;
   if(state.phase==='playing'&&transport?.playing){
+    if(state.listen){$('#scene-status').textContent=state.listen.beat?t('running'):t('listening',{n:Math.floor(state.listen.map.heard)});refineListen();}
     if(state.auto){
       for(const note of state.scorer.notes){if(note.status==='pending'&&note.time<=time)feedback(state.scorer.hit(note.lane,note.time));}
     }
@@ -468,7 +563,7 @@ function frame(now){
   if(now>feedbackUntil)$('#judgment').classList.remove('on');
   const idle=!['playing','paused','recording','record-paused','results'].includes(state.phase);
   if(state.view&&(now-renderAt>=15||!renderAt)){
-    state.view.render({time:idle?0:time,notes:state.scorer?.notes||[],speed:DIFFICULTIES[state.difficulty].speed,idle,levels:transport?.playing?transport.levels?.():null});renderAt=now;
+    state.view.render({time:idle?0:time,notes:state.scorer?.notes||[],speed:DIFFICULTIES[state.difficulty].speed,idle,levels:transport?.playing?(state.listen?.capture?.levels()||transport.levels?.()):null});renderAt=now;
   }
   if(Math.abs(time-lastTime)>.08){$('#elapsed').textContent=timeLabel(time);$('#song-progress').style.width=`${Math.min(100,time/(transport?.duration||72)*100)}%`;lastTime=time;}
 }
@@ -482,7 +577,7 @@ $('#pause').addEventListener('click',()=>state.phase==='paused'||state.phase==='
 $('#close-results').addEventListener('click',()=>{state.phase='idle';$('#results').hidden=true;idleUI();});
 $('#calibrate').addEventListener('click',calibrate);$('#cancel-calibration').addEventListener('click',cancelCalibration);$('#offset').addEventListener('input',event=>setOffset(Number(event.target.value)));
 $('#youtube-form').addEventListener('submit',loadYouTube);$('#tap-tempo').addEventListener('pointerdown',event=>{event.preventDefault();tapTempo();});$('#tap-tempo').addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();if(!event.repeat)tapTempo();}});
-$('#record-start').addEventListener('click',toggleRecording);$('#share-chart').addEventListener('click',shareChart);$('#audio-file').addEventListener('change',loadLocal);
+$('#listen-start').addEventListener('click',startListening);$('#record-start').addEventListener('click',toggleRecording);$('#share-chart').addEventListener('click',shareChart);$('#audio-file').addEventListener('change',loadLocal);
 $('#ad-gate').addEventListener('click',()=>{
   if(state.transport?.kind!=='youtube')return;
   const active=!state.transport.manualGate;closeRecordedHolds();releaseAll(false);state.transport.adGate(active);
@@ -506,7 +601,7 @@ $('#pads').addEventListener('keydown',event=>{const pad=padTarget(event);if(!pad
 $('#pads').addEventListener('keyup',event=>{const pad=padTarget(event);if(!pad||!['Enter',' '].includes(event.key))return;event.preventDefault();event.stopPropagation();input(Number(pad.dataset.lane),false,performance.now(),'accessible');});
 window.addEventListener('blur',()=>releaseAll());
 document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();if(state.calibration)cancelCalibration();}});
-window.addEventListener('pagehide',()=>{state.hand?.stop();state.transport?.pause();});
+window.addEventListener('pagehide',()=>{state.hand?.stop();stopListening();state.transport?.pause();});
 
 async function demo(){
   if(state.busy)return;
@@ -515,9 +610,10 @@ async function demo(){
   switchSource('builtin');await start(true);return state;
 }
 $('#demo').addEventListener('click',demo);
-window.__game={state,demo,get summary(){return state.summary;},get setup(){return state.setup;},setSetup};
+window.__game={state,demo,get summary(){return state.summary;},get setup(){return state.setup;},get listen(){const l=state.listen;return Object.freeze({active:Boolean(l),latency:l?.latency??0,measured:Boolean(l?.measured),tries:l?.tries??0,beat:l?.beat??null,heard:l?.map.heard??0,onsets:l?l.map.onsets(l.onsets):[]});},setSetup};
 const offsets=read('guante:offsets');
 if(offsets&&['keyboard','touch','hand'].every(k=>Number.isFinite(offsets[k])&&offsets[k]>=-250&&offsets[k]<=350)){state.offsets=offsets;state.offset=offsets.keyboard;}
+if(!navigator.mediaDevices?.getDisplayMedia){state.chartMode='grid';selected('[data-chart-mode]','chartMode','grid');}
 renderHandConfig();
 $('#any-finger').addEventListener('click',()=>setSetup({anyFinger:!state.setup.anyFinger}));
 $('#long-notes').addEventListener('click',()=>setSetup({longNotes:!state.setup.longNotes}));
