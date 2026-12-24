@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Stage } from './stage.mjs';
 
 const ACCENT = 0xff4d1f, IVORY = 0xeeeae0;
 const CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]];
@@ -59,21 +60,16 @@ export class SignalScene {
     if (this.highway) { this.scene.remove(this.highway); this.disposeTree(this.highway); }
     this.buildHighway(); this.buildNotes();
   }
-  // The guided game: one color per finger, no drawn hand (the camera shows the real one),
-  // and no glow pass, which phones pay for in frames.
-  setGuided(colors) {
-    this.colors = colors?.map(color => new THREE.Color(color)) || null;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, colors ? 1.25 : 1.5)); this.resize();
+  // The guided game has its own stage, without the glow pass that phones pay for in frames.
+  setGuided(plan) {
+    this.guided = Boolean(plan);
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    if (plan) { this.stage ||= new Stage(this.renderer, this.canvas); this.stage.reduced = this.reduced; this.stage.setup(plan); }
+    this.resize();
   }
   setHandPlan(plan) { this.handPlan = plan; }
   frameCamera() {
     const n = this.laneCount || 4;
-    if (this.colors) {
-      // Every lane inside the picture, whatever the shape of the screen. 5.17 is measured.
-      const { pitch, receptorW } = this.layout(), needed = (n - 1) / 2 * pitch + receptorW / 2 + .15;
-      const extra = Math.max(0, needed / (5.17 * this.width / this.height) - 1);
-      return { y: 6.6 + extra * 3.2, z: 11.4 + extra * 11 };
-    }
     if (n <= 4) return { y: 6.6, z: 11.4 };
     // 3.12 is the half-width the original camera shows on a 390 px stage.
     const needed = (n - 1) / 2 + .41 + .2;
@@ -192,7 +188,7 @@ export class SignalScene {
   }
   resize() {
     const {width,height}=this.canvas.getBoundingClientRect();if(!width||!height)return;
-    this.width=width;this.height=height;this.renderer.setSize(width,height,false);this.composer.setPixelRatio(this.renderer.getPixelRatio());this.composer.setSize(width,height);this.bloom.resolution.set(width/2,height/2);this.camera.aspect=width/height;this.camera.updateProjectionMatrix();
+    this.width=width;this.height=height;this.renderer.setSize(width,height,false);this.composer.setPixelRatio(this.renderer.getPixelRatio());this.composer.setSize(width,height);this.bloom.resolution.set(width/2,height/2);this.camera.aspect=width/height;this.camera.updateProjectionMatrix();if(this.guided)this.stage.resize();
     this.handCamera.left=-width/height;this.handCamera.right=width/height;this.handCamera.updateProjectionMatrix();
     const box=this.raster.getBoundingClientRect();this.raster.width=Math.max(1,Math.round(box.width*devicePixelRatio));this.raster.height=Math.max(1,Math.round(box.height*devicePixelRatio));
   }
@@ -202,12 +198,15 @@ export class SignalScene {
     this.handMode = active;
   }
   showHands(hands, active=true) {
+    this.stage?.showHands(hands || []);
     this.liveHands = hands || [];
     this.points = hands?.length === 1 ? hands[0].points : null;
     this.handMode = active;
   }
+  press(lane,down) { this.stage?.press(lane,down); if(down)this.pulse(lane,'press'); }
   pulse(lane,kind='perfect',time=0) {
     if (lane < 0 || lane >= this.laneCount) return;
+    if (this.guided) { this.stage.pulse(lane,kind); return; }
     this.flashes[lane]=performance.now();
     if(kind==='miss'){this.heat*=.2;this.dent=1;}else{this.heat=Math.min(1,this.heat+.16);this.kick=1;this.burst=1;this.burstLane=lane;}
     if(!this.reduced)this.spikes.push({lane,at:performance.now(),miss:kind==='miss'});
@@ -216,7 +215,7 @@ export class SignalScene {
   record(event) {
     this.history.push(event);if(this.history.length>2000)this.history.shift();
   }
-  reset(duration=72){this.duration=duration;this.history=[];this.spikes=[];this.heat=0;this.rows?.forEach(row=>{row.h.fill(0);row.heat=0;});}
+  reset(duration=72){this.duration=duration;this.stage?.reset(duration);this.history=[];this.spikes=[];this.heat=0;this.rows?.forEach(row=>{row.h.fill(0);row.heat=0;});}
   poseRig(rig, source, now, shift, mask, fromCamera) {
     const positions = rig.jointGeometry.attributes.position.array;
     const amplitude = this.reduced ? 0 : Math.sin(now * .0006) * .025;
@@ -297,13 +296,14 @@ export class SignalScene {
     }
     if(!this.idle){c.fillStyle='#eeeae0';c.fillRect(time/(this.duration||72)*w,0,1,h);}
   }
-  render({time=0,notes=[],speed=10,idle=false,levels=null}={}) {
+  render({time=0,notes=[],speed=10,idle=false,levels=null,beat=null}={}) {
+    if(this.guided){this.stage.render({time,notes,speed,idle,levels,beat});return;}
     const now=performance.now();this.idle=idle;
     this.drawTerrain(now,levels);
     const sway=this.reduced?0:Math.sin(now*.00023)*.55,kick=this.reduced?0:this.kick;
     const cam=this.frameCamera();
     this.camera.position.set(sway,cam.y-kick*.12,cam.z-kick*.28);this.camera.lookAt(sway*.3,-1.15,-10);
-    this.receptors.forEach((m,lane)=>{const f=Math.max(0,1-(now-this.flashes[lane])/220);m.material.color.set(0x9c988c).lerp(this.colors?.[lane]||this.color.set(ACCENT),this.colors?.length ? .8+.2*f:f);m.scale.set(1+f*.12,1+f*7,1+f*.8);});
+    this.receptors.forEach((m,lane)=>{const f=Math.max(0,1-(now-this.flashes[lane])/220);m.material.color.set(0x9c988c).lerp(this.color.set(ACCENT),f);m.scale.set(1+f*.12,1+f*7,1+f*.8);});
     this.highway.position.x=idle?(this.laneCount===4?1.2:0):0;
     this.spikes=this.spikes.filter(s=>now-s.at<1900);
     for(const wire of this.wires){const tint=wire.geometry.attributes.color.array;
@@ -325,14 +325,13 @@ export class SignalScene {
       const delta=note.time-time,z=3.3-delta*speed;
       if(z < -43 || z>6 || n>=256)continue;
       this.matrix.position.set(this.laneX(note.lane),.13,Math.min(3.3,z));this.matrix.scale.set(1,1,1);this.matrix.updateMatrix();
-      this.notes.setMatrixAt(n,this.matrix.matrix);this.notes.setColorAt(n++,this.colors?.[note.lane]||this.color.set(note.duration?ACCENT:IVORY));
+      this.notes.setMatrixAt(n,this.matrix.matrix);this.notes.setColorAt(n++,this.color.set(note.duration?ACCENT:IVORY));
       if(note.duration&&t<256){const end=3.3-(note.time+note.duration-time)*speed;const start=Math.min(3.3,z);const length=Math.max(.01,start-end);
         this.matrix.position.set(this.laneX(note.lane),.09,start-length/2);this.matrix.scale.set(1,1,length);this.matrix.updateMatrix();this.tails.setMatrixAt(t++,this.matrix.matrix);
       }
     }
     this.notes.count=n;this.tails.count=t;this.notes.instanceMatrix.needsUpdate=true;this.tails.instanceMatrix.needsUpdate=true;if(this.notes.instanceColor)this.notes.instanceColor.needsUpdate=true;
     this.renderer.autoClear=true;
-    if(this.colors){this.renderer.render(this.scene,this.camera);return;}
     this.composer.render();
     this.drawHand(now);this.renderer.autoClear=false;this.renderer.clearDepth();this.renderer.render(this.handScene,this.handCamera);
     if(now-(this.rasterAt||0)>80){this.drawRaster(time);this.rasterAt=now;}

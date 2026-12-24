@@ -190,7 +190,7 @@ function releaseAll(judge=true){
   for(const lane of pressed.keys()){
     if(judge&&state.phase==='playing')feedback(state.scorer?.release(lane,(state.transport?.time||0)-state.offset/1000));
     if(state.phase==='recording')recordRelease(lane);
-    padEl(lane)?.classList.remove('down');
+    padEl(lane)?.classList.remove('down');state.view?.press(lane,false);
   }pressed.clear();
 }
 function padEl(lane){return document.querySelector(`#pads .pad[data-lane="${lane}"]`);}
@@ -213,7 +213,7 @@ function input(lane,down,stamp=performance.now(),source='manual'){
     const sources=pressed.get(lane)||new Set();if(sources.has(source))return;
     const wasDown=sources.size>0;sources.add(source);pressed.set(lane,sources);padEl(lane)?.classList.add('down');
     if(wasDown)return;
-    state.view?.pulse(lane);
+    state.view?.press(lane,true);
     if(state.calibration){state.calibration.taps.push(stamp/1000);return;}
     if(state.phase==='recording'&&state.transport.playing){recordDown(lane);return;}
     if(state.phase==='playing'&&!state.auto&&state.transport?.playing){
@@ -222,7 +222,7 @@ function input(lane,down,stamp=performance.now(),source='manual'){
     }
   }else{
     const sources=pressed.get(lane);if(!sources)return;sources.delete(source);if(sources.size)return;
-    pressed.delete(lane);padEl(lane)?.classList.remove('down');
+    pressed.delete(lane);padEl(lane)?.classList.remove('down');state.view?.press(lane,false);
     if(state.phase==='recording')recordRelease(lane);
     if(state.phase==='playing'&&!state.auto&&state.transport?.playing)feedback(state.scorer.release(lane,state.transport.time-state.offset/1000));
   }
@@ -563,6 +563,11 @@ async function loadLocal(event){
   finally{state.busy=false;refreshControls();}
 }
 
+// Bars on the road only where the beat is really known.
+function songBeat(){
+  if(state.source==='builtin')return {bpm:SONG.bpm,phase:0};
+  const grid=state.grid||state.saved;return state.source==='youtube'&&grid?.bpm&&Number.isFinite(grid.phase)?grid:null;
+}
 function frame(now){
   requestAnimationFrame(frame);calibrationFrame(now);
   const transport=state.transport,time=transport?.time||0;
@@ -578,7 +583,7 @@ function frame(now){
   if(now>feedbackUntil)$('#judgment').classList.remove('on');
   const idle=!['playing','paused','recording','record-paused','results'].includes(state.phase);
   if(state.view&&(now-renderAt>=15||!renderAt)){
-    state.view.render({time:idle?0:time,notes:state.scorer?.notes||[],speed:DIFFICULTIES[state.difficulty].speed,idle,levels:transport?.playing?(state.listen?.capture?.levels()||transport.levels?.()):null});renderAt=now;
+    state.view.render({time:idle?0:time,notes:state.scorer?.notes||[],speed:DIFFICULTIES[state.difficulty].speed,idle,levels:transport?.playing?(state.listen?.capture?.levels()||transport.levels?.()):null,beat:guided()?songBeat():null});renderAt=now;
   }
   if(Math.abs(time-lastTime)>.08){$('#elapsed').textContent=timeLabel(time);$('#song-progress').style.width=`${Math.min(100,time/(transport?.duration||72)*100)}%`;lastTime=time;}
 }
@@ -640,11 +645,13 @@ const guideAPI={
   unlockAudio(){audioContext().resume().catch(()=>{});},
   warm(){ensureScene().catch(console.error);if(state.source==='builtin')synthesize().catch(console.error);},
   warmCamera(){import('./input/hand.mjs').then(hand=>hand.loadModel()).catch(console.error);},
-  async configure({channels,difficulty,source}){
+  async configure({channels,difficulty,source,input}){
     if(state.source!==source)switchSource(source);
     state.difficulty=difficulty;selected('[data-difficulty]','difficulty',difficulty);
     setSetup({channels,longNotes:false,anyFinger:false});
-    await ensureScene();syncScene();state.view.setGuided(activeChannels(channels).map(id=>FINGER_COLOR[channelInfo(id).finger]));
+    await ensureScene();syncScene();
+    const lanes=activeChannels(channels).map((id,lane,all)=>{const {finger,hand}=channelInfo(id);return {id:['index','middle','ring','pinky'].indexOf(finger),side:hand,name:t(finger),color:FINGER_COLOR[finger],key:KEY_LABEL[LANE_KEYS[all.length][lane]]};});
+    state.view.setGuided({lanes,hands:['left','right'].filter(side=>lanes.some(lane=>lane.side===side)),keys:input==='keyboard'});
   },
   async openCamera(live){state.input='';await chooseInput('hand',live);if(!state.hand)throw new Error('HAND_LOAD');},
   closeCamera(){handGeneration++;state.hand?.stop();state.hand=null;if(state.input==='hand')state.input='touch';},
@@ -654,6 +661,9 @@ const guideAPI={
   async start(){const phase=state.phase;if(phase==='paused')state.phase='idle';await start();return state.phase==='playing'?null:t(...lastStatus);},
   // Leave a game without results.
   abort(){stopListening();releaseAll(false);state.transport?.pause();state.scorer=null;state.phase='idle';if(state.source==='youtube')state.replay=true;idleUI();},
+  // The road starts where the numbers end; a video in the corner takes the place of one hand.
+  frameStage(top,blocked){const stage=state.view?.stage;if(!stage)return;if(stage.blocked!==blocked){stage.blocked=blocked;stage.resize();}stage.setTop(top);},
+  progress(){return state.transport?.duration?state.transport.time/state.transport.duration:0;},
   pause,resume,finish,
   async loadFile(file){if(state.source!=='local')switchSource('local');await loadLocal({target:{files:[file]}});return state.local?.onsets.length?null:t(...lastStatus);},
   hasFile:()=>state.source==='local'&&Boolean(state.local),

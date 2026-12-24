@@ -139,7 +139,7 @@ export class HandInput {
     }
     const sides = assignHands(detected);
     detected.forEach((hand, i) => { hand.side = sides[i]; });
-    const shown = [], seen = { left: null, right: null };
+    const shown = [], seen = { left: null, right: null }, aspect = this.video.videoWidth / this.video.videoHeight || 1;
     if (this.numHands < 2) {
       const hand = detected[0] || null;
       const logical = logicalSide(this.channels, hand?.side || 'right');
@@ -147,7 +147,7 @@ export class HandInput {
       if (ratios && this.calibrating) this.samples.push({ t: (after - this.calStart) / 1000, stamp: after, side: logical, ratios });
       seen[logical] = ratios;
       this.emit(hand?.side || logical, ratios, after);
-      if (hand) shown.push({ points: hand.points, side: logical, real: hand.side, palm: palmVisible(hand.points, hand.side) });
+      if (hand) shown.push({ points: hand.points, aspect, side: logical, real: hand.side, palm: palmVisible(hand.points, hand.side) });
     } else {
       const bySide = { left: null, right: null };
       for (const hand of detected) if (!bySide[hand.side]) bySide[hand.side] = hand;
@@ -157,7 +157,7 @@ export class HandInput {
         if (ratios && this.calibrating) this.samples.push({ t: (after - this.calStart) / 1000, stamp: after, side, ratios });
         seen[side] = ratios;
         this.emit(side, ratios, after);
-        if (hand) shown.push({ points: hand.points, side, real: side, palm: palmVisible(hand.points, side) });
+        if (hand) shown.push({ points: hand.points, aspect, side, real: side, palm: palmVisible(hand.points, side) });
       }
     }
     if (shown.length) {

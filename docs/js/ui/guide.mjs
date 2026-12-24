@@ -7,6 +7,7 @@ import { g } from './texts.mjs';
 import { el, icon } from './dom.mjs';
 import { handPicture } from './hand-picture.mjs';
 import { CameraView } from './camera-view.mjs';
+import { HOURS } from '../view/stage-layout.mjs';
 
 const SPEEDS = ['calm', 'drift', 'pulse', 'surge'];
 const TAPS = 12;
@@ -346,15 +347,30 @@ export class Guide {
   enterGame() {
     document.body.classList.add('guided-playing'); document.body.classList.remove('guide-video'); document.body.dataset.play = this.exercise.input;
     this.hud?.remove();
-    this.hint = el('p', { className: 'g-hint', role: 'status' }); this.tally = el('b', {}, '0'); this.row = el('span', {}, g('notes'));
-    this.hud = el('div', { className: 'g-hud' }, this.button([icon('pause'), g('pause')], () => this.api.pause(), 'pause'), el('div', { className: 'g-tally' }, this.tally, this.row), this.hint);
+    this.hint = el('p', { className: 'g-hint', role: 'status' }); this.tally = el('b', {}, '0'); this.row = el('b', {}, '0');
+    this.parts = HOURS.map(hour => el('i', { style: { '--part': hour.bar } }));
+    const song = { builtin: g('builtin'), youtube: this.exercise.song || g('youtube'), local: this.exercise.song || g('local') }[this.exercise.source];
+    this.meter = el('div', { className: 'g-meter' }, el('p', { className: 'g-song' }, song), el('div', { className: 'g-parts', 'aria-hidden': 'true' }, this.parts));
+    this.hud = el('div', { className: 'g-hud' }, this.button([icon('pause'), g('pause')], () => this.api.pause(), 'pause'), this.meter,
+      el('div', { className: 'g-tally' }, el('span', {}, g('notes')), this.tally), el('div', { className: 'g-tally g-streak' }, el('span', {}, g('row')), this.row), this.hint);
     document.body.append(this.hud); this.quiet(); this.root.hidden = true; if (this.live) this.camera.show('small');
     this.stayAwake();
-    let still = 0;
+    let still = 0; this.frame();
     this.every(300, () => {
+      this.frame();
       const { transport, listen, phase } = this.api.state; still = phase === 'playing' && transport?.kind === 'youtube' && !transport.playing ? still + 1 : 0;
       this.hint.textContent = still > 8 ? g('pressPlay') : listen && !listen.beat ? g('listening') : '';
     });
+  }
+  // Tells the stage where the numbers end, and fills the bar of the song.
+  frame() {
+    const box = document.querySelector('#stage').getBoundingClientRect(), small = this.camera.mode === 'small' ? this.camera.root.getBoundingClientRect().bottom : 0;
+    const wide = box.width >= box.height * 1.15; this.hud.dataset.wide = String(wide);
+    const end = Math.max((wide ? this.tally : this.meter).getBoundingClientRect().bottom, small); this.hud.style.setProperty('--road', `${end + 6}px`);
+    document.body.style.setProperty('--judge', wide ? '5%' : `${end - box.top + 12}px`);
+    this.api.frameStage(end - box.top + 6, wide && document.body.classList.contains('youtube'));
+    const at = this.api.progress() * this.parts.length;
+    this.parts.forEach((part, i) => part.style.setProperty('--full', `${Math.max(0, Math.min(1, at - i)) * 100}%`));
   }
   async stayAwake() { try { this.lock = await navigator.wakeLock?.request('screen'); } catch { /* Not every browser can. */ } }
   over(...content) { this.root.hidden = false; this.root.dataset.mode = 'over'; this.root.replaceChildren(...content); }
@@ -367,7 +383,7 @@ export class Guide {
   onNote(event, score) {
     const judgment = document.querySelector('#judgment'); judgment.textContent = g(event.kind); judgment.style.color = event.kind === 'miss' ? '#eeeae0' : FINGER_COLOR[channelInfo(activeChannels(this.exercise.channels)[event.lane]).finger];
     if (event.kind !== 'miss') this.tally.textContent = String(++this.hits);
-    this.row.textContent = score.combo >= 5 ? g('inRow', { n: score.combo }) : g('notes');
+    this.row.textContent = String(score.combo);
   }
   onPause(reason, message) {
     if (!this.playing || this.sheet) return;
