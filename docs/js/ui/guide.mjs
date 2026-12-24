@@ -46,7 +46,7 @@ export class Guide {
   page(back, body, { mode = 'page', foot = [], top = null } = {}) {
     this.goBack = back;
     this.paint(mode,
-      el('div', { className: 'g-top' }, back ? this.button([icon('back'), g('back')], back, 'back') : el('span', { className: 'g-brand' }, 'guante'), top),
+      el('div', { className: 'g-top' }, back ? this.button([icon('back'), g('back')], back, 'back') : el('span', { className: 'g-brand' }, 'yema'), top),
       el('div', { className: 'g-body' }, body), foot.length ? el('div', { className: 'g-foot' }, foot) : null);
   }
   go(screen, ...rest) { this.screen = screen; this[screen](...rest); }
@@ -188,7 +188,7 @@ export class Guide {
     if (this.exercise.input !== 'hand') { this.leaveCamera(); this.music(); }
     else if (insideApp) this.trouble('inApp');
     else if (this.live) this.checkHands();
-    else if (recall('guante:camera') === 'yes') this.turnOn();
+    else if (recall('yema:camera') === 'yes') this.turnOn();
     else this.go('askCamera');
   }
   askCamera() {
@@ -201,10 +201,10 @@ export class Guide {
     let stream; this.screen = 'camera'; this.stage(g('cameraAsk'), g('cameraAskInfo')); const turn = this.turn = {};
     try { stream = await asked; } catch (error) {
       if (this.turn !== turn) return;
-      remember('guante:camera', 'no'); this.trouble(['NotAllowedError', 'SecurityError'].includes(error.name) ? 'denied' : ['NotFoundError', 'OverconstrainedError'].includes(error.name) ? 'missing' : 'busy'); return;
+      remember('yema:camera', 'no'); this.trouble(['NotAllowedError', 'SecurityError'].includes(error.name) ? 'denied' : ['NotFoundError', 'OverconstrainedError'].includes(error.name) ? 'missing' : 'busy'); return;
     }
     if (this.turn !== turn) { stream.getTracks().forEach(track => track.stop()); return; }
-    remember('guante:camera', 'yes'); this.stream = stream; this.camera.attach(stream); this.camera.show('full'); this.say(g('almost'));
+    remember('yema:camera', 'yes'); this.stream = stream; this.camera.attach(stream); this.camera.show('full'); this.say(g('almost'));
     try {
       await this.api.configure(this.exercise);
       await this.api.openCamera({ stream, video: this.camera.video, onAnalysis: data => this.see(data), onProgress: share => { if (this.turn === turn && !this.live) this.say(share < 1 ? g('preparing', { n: Math.round(share * 100) }) : g('almost'), '', share); } });
@@ -447,7 +447,7 @@ export class Guide {
       rows.push([`${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, `${two(d.getHours())}:${two(d.getMinutes())}`, x.exercise ? this.describe(x.exercise) : '', (x.seconds / 60).toFixed(1).replace('.', getLanguage() === 'es' ? ',' : '.'), x.hit, x.total, x.total ? Math.round(x.hit / x.total * 100) : '', ...per]);
     }
     const url = URL.createObjectURL(new Blob([people.csv(rows)], { type: 'text/csv;charset=utf-8' }));
-    const link = el('a', { href: url, download: `Guante ${p.name.replace(/[^\p{L}\p{N} _-]/gu, '')}.csv` }); document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    const link = el('a', { href: url, download: `Yema ${p.name.replace(/[^\p{L}\p{N} _-]/gu, '')}.csv` }); document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
   confirmDelete(p) {
     this.page(() => this.go('progress'), [el('h1', {}, g('confirmDelete', { name: p.name })), el('p', {}, g('confirmInfo')), this.button(g('cancel'), () => this.go('progress'), 'primary'), this.button(g('yesDelete'), () => { this.store(people.remove(this.data, p.id)); this.go('who'); })]);

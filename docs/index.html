@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#0b0e1c">
   <meta name="description" content="Un juego de ritmo que se juega con los dedos frente a la cámara.">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>Guante: juega con tus dedos</title>
-  <meta property="og:title" content="Guante">
+  <title>Yema: juega con tus dedos</title>
+  <meta property="og:title" content="Yema">
   <meta property="og:description" content="Un juego de ritmo que se juega con los dedos frente a la cámara.">
-  <meta property="og:image" content="https://sanjaygrr.github.io/Guante/preview.jpg">
+  <meta property="og:image" content="https://guante-production.up.railway.app/preview.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -28,6 +28,7 @@
   <link rel="modulepreload" href="./js/core/capture.mjs">
   <link rel="modulepreload" href="./js/core/codec.mjs">
   <link rel="modulepreload" href="./js/core/setup.mjs">
+  <link rel="modulepreload" href="./js/core/keep.mjs">
   <link rel="modulepreload" href="./js/audio/engine.mjs">
   <link rel="modulepreload" href="./js/audio/synth.mjs">
   <link rel="modulepreload" href="./js/i18n.mjs">
@@ -42,9 +43,9 @@
   <link rel="modulepreload" href="./js/core/pinch.mjs">
 </head>
 <body class="guided">
-  <div id="guide"><p class="g-brand">guante</p><p>Cargando…</p></div>
+  <div id="guide"><p class="g-brand">yema</p><p>Cargando…</p></div>
   <header class="masthead">
-    <a class="wordmark" href="./" aria-label="Guante home">guante<span class="brand-mark" aria-hidden="true">↗</span></a>
+    <a class="wordmark" href="./" aria-label="Yema home">yema<span class="brand-mark" aria-hidden="true">↗</span></a>
     <div class="edition"><span class="live-dot"></span><span data-i18n="instrument">HUMAN INPUT / RHYTHM INSTRUMENT</span></div>
     <nav><button id="help-button" class="text-button" data-i18n="guide">Field guide</button><span class="nav-rule"></span><button id="language" class="text-button" aria-label="Cambiar a español">ES</button></nav>
   </header>
@@ -59,7 +60,7 @@
           <div class="scene-top"><span><i class="live-dot"></i><span id="scene-status" data-i18n="awaiting">AWAITING INPUT</span></span><span id="bpm-label">120 BPM / 4:4</span></div>
 
           <div class="intro" id="intro">
-            <div class="eyebrow" data-i18n="notGlove">NO GLOVE. JUST NERVE.</div>
+            <div class="eyebrow" data-i18n="motto">ALL FINGERTIPS.</div>
             <h1 data-i18n-html="headline">Make<br><em>contact.</em></h1>
             <p data-i18n-html="intro">Your fingers. One signal.<br>Your hand is the instrument.</p>
           </div>
@@ -170,7 +171,7 @@
       <p class="guide-footnote" data-i18n="guideLimits">YouTube patterns follow your beat grid, not detected audio. Live streams and songs over 12 minutes are unsupported. Ads cannot always be detected: use “Ad? Hold chart”. Camera timing includes an estimated pipeline delay unless frame capture timestamps are available. Nothing here makes a medical claim.</p>
     </section>
   </main>
-  <footer><span>GUANTE<span class="footer-divider">/</span><span data-i18n="footer">A STUDY IN HUMAN TIMING</span></span><span data-i18n="footerRight">YOUR FINGERS. NO PERFECTION REQUIRED.</span></footer>
+  <footer><span>YEMA<span class="footer-divider">/</span><span data-i18n="footer">A STUDY IN HUMAN TIMING</span></span><span data-i18n="footerRight">YOUR FINGERS. NO PERFECTION REQUIRED.</span></footer>
   <noscript>This instrument needs JavaScript. No account required.</noscript>
   <script type="module" src="./js/app.mjs"></script>
 </body>

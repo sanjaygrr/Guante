@@ -23,7 +23,7 @@ const weave = () => {
 };
 
 // The guided game: a night concert in the desert, made of cubes. The mountains move with the
-// sound, the animals dance, and a gloved hand copies the one in front of the camera.
+// sound, the animals dance, and a hand with painted fingertips copies the one in front of the camera.
 export class Stage {
   constructor(renderer, canvas) {
     this.renderer = renderer; this.canvas = canvas; this.top = 0;
