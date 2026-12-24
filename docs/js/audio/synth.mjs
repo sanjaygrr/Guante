@@ -1,4 +1,4 @@
-export const SONG = { title: 'Nerve / 01', artist: 'GUANTE ORIGINAL', bpm: 120, duration: 72 };
+export const SONG = { title: 'Nerve / 01', artist: 'YEMA ORIGINAL', bpm: 120, duration: 72 };
 let rendered;
 const hz = midi => 440 * 2 ** ((midi - 69) / 12);
 

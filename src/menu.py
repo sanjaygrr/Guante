@@ -76,7 +76,7 @@ class Menu:
 
     def draw_main_menu(self):
         title = self.title_font.render(
-            "Seleccionar actividad para guante", True, (255, 255, 255))
+            "Seleccionar actividad", True, (255, 255, 255))
         self.screen.blit(title, (100, 50))
 
         for i in range(9):

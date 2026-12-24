@@ -1,4 +1,6 @@
-const KEY = 'guante:people';
+import { PREFIX } from './keep.mjs';
+
+const KEY = `${PREFIX}people`;
 const MAX_SESSIONS = 500;
 export const STARS_PER_LEVEL = 10;
 

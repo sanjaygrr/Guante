@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bone, palm, sleeve } from './voxels.mjs';
+import { bone, forearm, palm } from './voxels.mjs';
 
 // A right hand as its owner sees it in the mirror: thumb on the left, wrist at zero.
 const REST = [[0,0],[-.3,.2],[-.56,.46],[-.78,.7],[-.95,.9],[-.32,.95],[-.42,1.4],[-.48,1.68],[-.53,1.93],[-.05,1],[-.05,1.53],[-.05,1.85],[-.04,2.1],[.2,.94],[.27,1.41],[.31,1.7],[.35,1.95],[.43,.82],[.57,1.15],[.65,1.36],[.72,1.55]];
@@ -14,16 +14,16 @@ export class VoxelHand {
     this.bones = []; this.materials = [];
     const material = () => new THREE.MeshLambertMaterial({ vertexColors: true });
     FINGERS.forEach((joints, f) => {
-      const paint = (f && colors[f - 1]) || '#39407e', own = this.materials[f] = material(), size = f === 4 ? .054 : f ? .061 : .068;
+      const paint = f ? colors[f - 1] : null, own = this.materials[f] = material(), size = f === 4 ? .054 : f ? .061 : .068;
       for (let i = 0; i < 3; i++) {
         const [a, b] = [joints[i], joints[i + 1]], length = this.rest[a].distanceTo(this.rest[b]);
-        const mesh = new THREE.Mesh(bone(length, 5, { tip: i === 2, cloth: i < 2 ? paint : null, size }), own);
+        const mesh = new THREE.Mesh(bone(length, 5, { tip: i === 2, paint: i === 2 ? paint : null, size }), own);
         mesh.matrixAutoUpdate = false; this.group.add(mesh); this.bones.push({ mesh, a, b, f });
       }
     });
     this.palm = new THREE.Mesh(palm(), material()); this.palm.matrixAutoUpdate = false;
-    this.sleeve = new THREE.Mesh(sleeve(), material());
-    this.group.add(this.palm, this.sleeve);
+    this.arm = new THREE.Mesh(forearm(), material());
+    this.group.add(this.palm, this.arm);
     this.temp = { side: v(), up: v(), out: v(), x: v(), y: v(), z: v() };
   }
   // The shape of the real hand, always at the same size and place whatever its distance to the camera.
@@ -58,6 +58,6 @@ export class VoxelHand {
       z.crossVectors(f ? side : up, y); if (z.lengthSq() < .01) z.copy(out); z.normalize(); x.crossVectors(y, z);
       mesh.matrix.makeBasis(x, y.multiplyScalar(length), z).setPosition(p[a]); mesh.matrixWorldNeedsUpdate = true;
     }
-    this.sleeve.position.copy(p[0]); this.sleeve.rotation.z = Math.max(-.7, Math.min(.7, -Math.atan2(up.x, Math.max(.2, up.y)) * .6));
+    this.arm.position.copy(p[0]); this.arm.rotation.z = Math.max(-.7, Math.min(.7, -Math.atan2(up.x, Math.max(.2, up.y)) * .6));
   }
 }

@@ -5,6 +5,7 @@ import { estimateBeat } from './core/beat.mjs';
 import { SongMap, thinOnsets } from './core/capture.mjs';
 import { videoId, encodeChart, decodeChart, validateChart, packNotes, unpackNotes } from './core/codec.mjs';
 import { activeChannels, channelInfo, fingerMask, FINGER_COLOR, KEY_LABEL, LANE_KEYS, PRESETS, requiredHands, validateSetup } from './core/setup.mjs';
+import { adopt } from './core/keep.mjs';
 import { audioContext, AudioTransport, localAudio, click, tone } from './audio/engine.mjs';
 import { SONG, synthesize } from './audio/synth.mjs';
 import { t, setLanguage, getLanguage } from './i18n.mjs';
@@ -16,7 +17,8 @@ const $$=selector=>[...document.querySelectorAll(selector)];
 const state={phase:'idle',source:'builtin',input:'keyboard',difficulty:'pulse',transport:null,chart:[],scorer:null,auto:false,busy:false,offset:0,offsets:{keyboard:0,touch:0,hand:0},taps:[],grid:null,saved:null,recorded:[],chartMode:'listen',summary:null,hand:null,calibration:null,local:null,view:null,setup:null,listen:null,sound:true};
 let guide=null;
 const guided=()=>Boolean(guide?.open);
-state.setup=validateSetup(read('guante:setup'));
+adopt(localStorage);
+state.setup=validateSetup(read('yema:setup'));
 const pressed=new Map();
 let lastStatus=['ready',{},false],feedbackUntil=0,renderAt=0,lastTime=0,sharedChart=null;
 let handGeneration=0;
@@ -94,7 +96,7 @@ function setSetup(partial={}){
   releaseAll(false);
   state.setup=next;
   if(state.phase==='results'){state.phase='idle';state.summary=null;$('#results').hidden=true;idleUI();}
-  store('guante:setup',next);
+  store('yema:setup',next);
   syncScene();
   refreshControls();
   state.hand?.configure(next,{reachChanged})?.catch?.(error=>console.error(error));
@@ -439,7 +441,7 @@ function calibrationFrame(now){
   if(offset===null){status('calFailed',{},true);return;}
   setOffset(offset);status('calDone',{offset:`${offset>=0?'+':''}${offset}`});
 }
-function setOffset(value){state.offset=Math.max(-250,Math.min(350,Math.round(value)));state.offsets[state.input]=state.offset;store('guante:offsets',state.offsets);refreshControls();}
+function setOffset(value){state.offset=Math.max(-250,Math.min(350,Math.round(value)));state.offsets[state.input]=state.offset;store('yema:offsets',state.offsets);refreshControls();}
 
 async function loadYouTube(event){
   event?.preventDefault();if(state.busy)return;
@@ -451,7 +453,7 @@ async function loadYouTube(event){
     $('#youtube-dock').hidden=false;document.body.classList.add('youtube');
     const transport=new YouTubeTransport(id,onYouTubeEvent);state.transport=transport;
     await transport.mount('youtube-player');
-    const candidate=sharedChart?.id===id?sharedChart:read(`guante:chart:${id}`);
+    const candidate=sharedChart?.id===id?sharedChart:read(`yema:chart:${id}`);
     if(candidate){
       try{state.saved=validateChart(candidate);state.grid=candidate.mode==='grid'?candidate:null;state.replay=true;state.chartMode=candidate.auto?'listen':candidate.mode;selected('[data-chart-mode]','chartMode',state.chartMode);status('savedLoaded');}
       catch{status('loadedVideo');}
@@ -476,7 +478,7 @@ function onYouTubeEvent(type,data){
 }
 function saveChart(){
   if(!state.saved)return;
-  try{validateChart(state.saved);if(!store(`guante:chart:${state.saved.id}`,state.saved))status('storageUnavailable');}
+  try{validateChart(state.saved);if(!store(`yema:chart:${state.saved.id}`,state.saved))status('storageUnavailable');}
   catch(error){report(error);}
   refreshControls();
 }
@@ -604,7 +606,7 @@ $('#ad-gate').addEventListener('click',()=>{
   $('#ad-gate').setAttribute('aria-pressed',String(active));$('#ad-gate').textContent=t(active?'adResume':'adPause');status(active?'adHeld':'seekReset');
 });
 $('#help-button').addEventListener('click',()=>{$('#field-guide').hidden=!$('#field-guide').hidden;if(!$('#field-guide').hidden)$('#field-guide').scrollIntoView({block:'start'});});$('#close-guide').addEventListener('click',()=>{$('#field-guide').hidden=true;$('#help-button').focus();});
-function changeLanguage(lang){setLanguage(lang);store('guante:language',lang);refreshControls();}
+function changeLanguage(lang){setLanguage(lang);store('yema:language',lang);refreshControls();}
 $('#language').addEventListener('click',()=>{changeLanguage(getLanguage()==='en'?'es':'en');status(...lastStatus);if(state.summary)renderResults(state.summary,state.auto,state.setup.channels);});
 document.addEventListener('keydown',event=>{
   if(['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;
@@ -633,7 +635,7 @@ async function demo(){
 }
 $('#demo').addEventListener('click',demo);
 window.__game={state,get guide(){return guide;},demo,get summary(){return state.summary;},get setup(){return state.setup;},get listen(){const l=state.listen;return Object.freeze({active:Boolean(l),latency:l?.latency??0,measured:Boolean(l?.measured),tries:l?.tries??0,beat:l?.beat??null,heard:l?.map.heard??0,onsets:l?l.map.onsets(l.onsets):[]});},setSetup};
-const offsets=read('guante:offsets');
+const offsets=read('yema:offsets');
 if(offsets&&['keyboard','touch','hand'].every(k=>Number.isFinite(offsets[k])&&offsets[k]>=-250&&offsets[k]<=350)){state.offsets=offsets;state.offset=offsets.keyboard;}
 if(!navigator.mediaDevices?.getDisplayMedia){state.chartMode='grid';selected('[data-chart-mode]','chartMode','grid');}
 renderHandConfig();
@@ -681,7 +683,7 @@ const guideAPI={
   changeLanguage,
   leave(){state.view?.setGuided(null);$('#results').hidden=true;state.phase='idle';idleUI();this.closeCamera();if(state.input!=='keyboard'){state.input='';chooseInput('keyboard');}},
 };
-setLanguage(read('guante:language')==='en'?'en':'es');refreshControls();requestAnimationFrame(frame);
+setLanguage(read('yema:language')==='en'?'en':'es');refreshControls();requestAnimationFrame(frame);
 if(location.hash.startsWith('#chart=')){
   try{sharedChart=decodeChart(location.hash);switchSource('youtube');$('#youtube-url').value=`https://www.youtube.com/watch?v=${sharedChart.id}`;status('sharedLoaded');}
   catch(error){status('Invalid chart link',{},true);}

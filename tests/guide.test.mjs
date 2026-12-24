@@ -27,11 +27,11 @@ test('people: storage survives a round trip, damage and refusal', () => {
   data = people.setLast(people.setFits(people.addSession(data, id, session(3, 5)), id, { right: [{ on: .4, off: .6 }, null, { on: 2, off: 1 }] }), id, exercise);
   assert.ok(people.save(data, storage)); assert.deepEqual(people.load(storage), data);
   assert.deepEqual(data.people[0].fits.right, [{ on: .4, off: .6 }, null, null, null]);
-  for (const bad of ['{nope', '{"v":1}', '[]']) { box.set('guante:people', bad); assert.equal(people.load(storage).people.length, 0); assert.equal(box.get('guante:people:backup'), bad); }
-  box.set('guante:people', JSON.stringify({ v: 1, people: [null, { name: '' }, { name: 'B', sessions: [null, { date: 'x' }, session(9, 3)], last: { input: 'laser' } }] }));
+  for (const bad of ['{nope', '{"v":1}', '[]']) { box.set('yema:people', bad); assert.equal(people.load(storage).people.length, 0); assert.equal(box.get('yema:people:backup'), bad); }
+  box.set('yema:people', JSON.stringify({ v: 1, people: [null, { name: '' }, { name: 'B', sessions: [null, { date: 'x' }, session(9, 3)], last: { input: 'laser' } }] }));
   const [only] = people.load(storage).people; assert.equal(only.sessions.length, 1); assert.equal(only.sessions[0].hit, 3); assert.equal(only.last, null);
   // Ranges measured while left and right were crossed are dropped.
-  box.set('guante:people', JSON.stringify({ v: 1, people: [{ name: 'C', fits: { right: [{ on: .4, off: .6 }] } }] }));
+  box.set('yema:people', JSON.stringify({ v: 1, people: [{ name: 'C', fits: { right: [{ on: .4, off: .6 }] } }] }));
   assert.equal(people.load(storage).people[0].fits.right[0], null);
   assert.equal(people.save(data, { setItem() { throw new Error('full'); } }), false);
   assert.deepEqual(people.load({ getItem() { throw new Error('closed'); } }).people, []);

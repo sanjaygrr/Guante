@@ -1,16 +1,16 @@
-# Guante
+# Yema
 
 **A rhythm game you play with your bare hands.** Touch your thumb to a finger and that finger plays a note. Use one finger, one hand or both: the game adapts to the movement you have. A webcam is enough; a keyboard or a touch screen works too.
 
 **[Play it in the browser](https://guante-production.up.railway.app)** · nothing to install, no account
 
-![A night concert in the desert, made of cubes: four woven lanes of notes, mountains that move with the sound, animals that dance and a gloved hand that copies the player's](docs/preview.jpg)
+![A night concert in the desert, made of cubes: four woven lanes of notes, mountains that move with the sound, animals that dance and a hand with painted fingertips that copies the player's](docs/preview.jpg)
 
 ## Play
 
 The game opens in Spanish, with an English switch, and asks one thing at a time: who plays, which hand and fingers, how fast, what music. Then it turns the camera on, shows you your hand and measures how far each finger comes toward the thumb. The next time, **JUGAR** starts the same exercise.
 
-The stage is a night in the Atacama desert, made of cubes. The song starts at sunset and ends at sunrise, the front range of mountains moves with the sound, and the gloved hand on screen copies yours. Every finger has its own color and its own shape: circle, square, diamond and cross.
+The stage is a night in the Atacama desert, made of cubes. The song starts at sunset and ends at sunrise, the front range of mountains moves with the sound, and the hand on screen copies yours. Every finger has its own color and its own shape: circle, square, diamond and cross.
 
 Each person has a history: notes hit per finger, stars, level, and a spreadsheet to download. It is saved in that browser only. Nothing is uploaded, so it does not follow you to another device.
 
@@ -60,4 +60,4 @@ node --test tests/*.test.mjs
 
 ## Where it comes from
 
-It started in 2024 as a pygame prototype meant for a glove, still in [`src/`](src). It ships without music: put your own `.ogg` files in `assets/` to run it.
+It started in 2024 as a pygame prototype, still in [`src/`](src). It ships without music: put your own `.ogg` files in `assets/` to run it.
