@@ -42,7 +42,7 @@ export class HandInput {
     this.measured = null;
     this.numHands = requiredHands(this.channels);
     this.pinches = { left: new Pinch(setup.reach, setup.reach + .15), right: new Pinch(setup.reach, setup.reach + .15) };
-    this.samples = []; this.latencies = []; this.active = false; this.lastSeen = 0;
+    this.samples = []; this.recent = []; this.latencies = []; this.active = false; this.lastSeen = 0;
   }
   async start({ stream, video } = {}) {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('CAMERA_UNAVAILABLE');
@@ -105,11 +105,23 @@ export class HandInput {
   }
   emit(side, ratios, stamp) {
     const logical = this.numHands < 2 ? logicalSide(this.channels, side) : side;
+    if (ratios) this.recent.push({ stamp, side: logical, ratios });
+    while (this.recent.length && stamp - this.recent[0].stamp > 1500) this.recent.shift();
     const mask = fingerMask(this.channels, logical);
     for (const event of this.pinches[logical].update(ratios, mask)) {
       const lane = laneForFinger(this.channels, logical, event.lane);
       if (lane >= 0) this.onInput(lane, event.down, stamp);
     }
+  }
+  // A note went by without a touch: from and to are its window, on the same clock as the frames.
+  missed(lane, from, to) {
+    for (const side of ['left', 'right']) {
+      const finger = [0, 1, 2, 3].find(f => laneForFinger(this.channels, side, f) === lane);
+      if (finger === undefined) continue;
+      const rows = this.recent.filter(row => row.side === side && row.stamp >= from && row.stamp <= to).map(row => row.ratios);
+      return this.pinches[side].ease(finger, rows, fingerMask(this.channels, side));
+    }
+    return false;
   }
   release(side) {
     for (const event of this.pinches[side].update(null)) {
