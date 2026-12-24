@@ -4,11 +4,13 @@
 
 **[Play it in the browser](https://guante-production.up.railway.app)** · nothing to install, no account
 
-![Four lanes of notes running between two ridges drawn from the sound of the song](docs/preview.jpg)
+![A night concert in the desert, made of cubes: four woven lanes of notes, mountains that move with the sound, animals that dance and a gloved hand that copies the player's](docs/preview.jpg)
 
 ## Play
 
 The game opens in Spanish, with an English switch, and asks one thing at a time: who plays, which hand and fingers, how fast, what music. Then it turns the camera on, shows you your hand and measures how far each finger comes toward the thumb. The next time, **JUGAR** starts the same exercise.
+
+The stage is a night in the Atacama desert, made of cubes. The song starts at sunset and ends at sunrise, the front range of mountains moves with the sound, and the gloved hand on screen copies yours. Every finger has its own color and its own shape: circle, square, diamond and cross.
 
 Each person has a history: notes hit per finger, stars, level, and a spreadsheet to download. It is saved in that browser only. Nothing is uploaded, so it does not follow you to another device.
 
@@ -37,7 +39,7 @@ Hit each note as it reaches the line and hold the long ones. Ten hits in a row r
 - **Hand.** [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) finds 21 points on each hand in frame. The gap between thumb and fingertip is divided by the size of the palm, so distance to the camera does not matter. Separate thresholds for closing and opening stop one pinch from counting twice. Calibration measures how far each finger opens and closes and sets its threshold inside that range, so a finger does not have to reach the thumb. Fingers you turned off never trigger. With both hands on, each hand keeps its own pinch. Video never leaves the device.
 - **Tempo.** YouTube gives pages no audio, so the browser captures the sound of its own tab, with your permission. Three clicks before the song measure the capture delay. The beat comes from how the onsets repeat, and a straight line through them sets tempo and phase. The sound is analyzed in memory, never stored or uploaded. With **Tap a grid**, the line goes through your taps instead.
 - **Audio files.** Note onsets are peaks in spectral flux; with four lanes, the strongest of four frequency bands picks the lane, and with any other number the notes take turns.
-- **The ridges** are the spectrum of whatever is playing, one row per instant. While listening to YouTube, they react to the captured tab audio.
+- **The ridges** in the advanced view, and the front mountains of the stage, are the spectrum of whatever is playing. While listening to YouTube, they react to the captured tab audio.
 - **Timing.** Notes follow the clock of the song, not the clock of the screen, so a dropped frame does not shift them.
 
 Plain JavaScript modules and [three.js](https://threejs.org), no build step.
