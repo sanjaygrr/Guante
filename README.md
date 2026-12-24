@@ -2,7 +2,7 @@
 
 **A rhythm game you play with your bare hands.** Touch your thumb to a finger and that finger plays a note. Use one finger, one hand or both: the game adapts to the movement you have. A webcam is enough; a keyboard or a touch screen works too.
 
-**[Play it in the browser](https://guante-production.up.railway.app)** · nothing to install, no account
+**[Play it in the browser](https://yema.up.railway.app)** · nothing to install, no account
 
 ![A night concert in the desert, made of cubes: four woven lanes of notes, mountains that move with the sound, animals that dance and a hand with painted fingertips that copies the player's](docs/preview.jpg)
 
