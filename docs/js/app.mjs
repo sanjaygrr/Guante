@@ -570,6 +570,12 @@ function songBeat(){
   if(state.source==='builtin')return {bpm:SONG.bpm,phase:0};
   const grid=state.grid||state.saved;return state.source==='youtube'&&grid?.bpm&&Number.isFinite(grid.phase)?grid:null;
 }
+// A missed note may be a finger that tried but did not close as much as in the camera check.
+function easeTouch(event,time){
+  if(event.kind!=='miss'||event.duration>0||state.auto||state.input!=='hand'||state.setup.anyFinger)return;
+  const at=performance.now()+(event.time+state.offset/1000-time)*1000,reach=(DIFFICULTIES[state.difficulty].good+.1)*1000;
+  state.hand?.missed(event.lane,at-reach,at+reach);
+}
 function frame(now){
   requestAnimationFrame(frame);calibrationFrame(now);
   const transport=state.transport,time=transport?.time||0;
@@ -578,7 +584,7 @@ function frame(now){
     if(state.auto){
       for(const note of state.scorer.notes){if(note.status==='pending'&&note.time<=time)feedback(state.scorer.hit(note.lane,note.time));}
     }
-    for(const e of state.scorer.update(time-(state.auto?0:state.offset/1000)))feedback(e);
+    for(const e of state.scorer.update(time-(state.auto?0:state.offset/1000))){feedback(e);easeTouch(e,time);}
     if(time>=transport.duration-.025)finish();
   }
   if(state.phase==='recording'&&transport?.playing&&time>=transport.duration-.025)finishRecording();
